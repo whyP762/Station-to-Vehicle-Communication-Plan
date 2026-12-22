@@ -39,15 +39,16 @@ Output/
 *.htm
 *.crf
 *.mxproject
+*.Bak
+*.lock
 
 # ==============================
-# Visual Studio Code
+# Visual Studio Code / clangd
 # ==============================
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+.vscode/
+.clangd
+.clangd/
+.cache/
 
 .history/
 
@@ -77,6 +78,8 @@ CTestTestfile.cmake
 _deps/
 CMakeUserPresets.json
 build/
+build-root/
+build-root-ninja/
 
 # ==============================
 # Build Outputs & Dependencies
@@ -91,6 +94,7 @@ build/
 *.dll
 *.d
 *.elf
+__stdint_probe.*
 
 # 可执行文件 / 固件产物
 *.exe
