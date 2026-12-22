@@ -1,0 +1,35 @@
+#ifndef __APP_CONFIG_H__
+#define __APP_CONFIG_H__
+
+#include "driver/gpio.h"
+#include "driver/uart.h"
+
+/* 合宙 ESP32C3-CORE 板载 LED：D4=GPIO12，D5=GPIO13，高电平点亮 */
+#define BOARD_LED_D4_PIN GPIO_NUM_12
+#define BOARD_LED_D5_PIN GPIO_NUM_13
+
+/*
+ * UART1 接 STM32 协议口（UART0 留给 CH343 日志/烧录）
+ * 接线：ESP32 TX(GPIO4) -> STM32 PA3(RX)，ESP32 RX(GPIO5) <- STM32 PA2(TX)，共地
+ */
+#define PROTOCOL_UART_PORT             UART_NUM_1
+#define PROTOCOL_UART_TX_PIN           GPIO_NUM_4
+#define PROTOCOL_UART_RX_PIN           GPIO_NUM_5
+#define PROTOCOL_UART_BAUD_RATE        115200
+#define PROTOCOL_UART_RX_BUFFER_SIZE   1024
+#define PROTOCOL_UART_TX_BUFFER_SIZE   0
+#define PROTOCOL_UART_EVENT_QUEUE_SIZE 16
+
+/* 协议参数 */
+#define PROTOCOL_FRAME_HEADER1     0xA5U
+#define PROTOCOL_FRAME_HEADER2     0x5AU
+#define PROTOCOL_FRAME_TAIL1       0xC3U
+#define PROTOCOL_FRAME_TAIL2       0x3CU
+#define PROTOCOL_RX_CHUNK_SIZE     32U
+#define PROTOCOL_POLL_INTERVAL_MS  10U
+#define PROTOCOL_PARSE_TIMEOUT_MS  200U
+
+/* 应用参数 */
+#define LED_BLINK_INTERVAL_MS      500U
+
+#endif // __APP_CONFIG_H__
