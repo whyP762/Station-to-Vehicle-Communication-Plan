@@ -1,0 +1,17 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "board.c"
+        "protocol_port.c"
+        "protocol/protocol.c"
+        "protocol/crc32.c"
+        "Log/Log.c"
+    INCLUDE_DIRS
+        "."
+        "protocol"
+        "Log"
+    PRIV_REQUIRES
+        spi_flash
+        esp_driver_gpio
+        esp_driver_uart
+)
