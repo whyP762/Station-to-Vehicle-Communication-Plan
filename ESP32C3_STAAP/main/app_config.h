@@ -32,4 +32,8 @@
 /* 应用参数 */
 #define LED_BLINK_INTERVAL_MS      500U
 
+
+/* 命令参数*/
+#define CMD_HEARTBEAT_INTERVAL_MS 1000U
+
 #endif // __APP_CONFIG_H__

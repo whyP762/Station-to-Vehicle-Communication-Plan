@@ -28,6 +28,8 @@
 #include "app_log.h"
 #include "app_protocol.h"
 #include "Log.h"
+#include "Command_define.h"
+#include "app_runtime.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -92,6 +94,8 @@ int main(void)
   AppLog_Init();
   LOG_INFO("STM32 init start");
 
+  AppRuntime_Init();
+
   if (!AppProtocol_Init())
   {
     LOG_FATAL("AppProtocol_Init failed");
@@ -99,15 +103,12 @@ int main(void)
   }
 
   LOG_INFO("STM32 init done, protocol on USART2, log on USART1");
+  AppProtocol_Send(CMD_CFG_GET, NULL, 0);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   uint32_t last_blink_tick = HAL_GetTick();
-#if APP_PROTOCOL_DEMO_TX_ENABLE
-  uint32_t last_send_tick = HAL_GetTick();
-  uint8_t demo_payload = 23;
-#endif
   while (1)
   {
     AppProtocol_Poll();
@@ -118,15 +119,6 @@ int main(void)
       last_blink_tick = now;
       HAL_GPIO_TogglePin(APP_LED_GPIO_PORT, APP_LED_PIN);
     }
-
-#if APP_PROTOCOL_DEMO_TX_ENABLE
-    if ((now - last_send_tick) >= APP_PROTOCOL_DEMO_TX_INTERVAL_MS)
-    {
-      last_send_tick = now;
-      bool ret = AppProtocol_Send(APP_PROTOCOL_DEMO_FRAME_TYPE, &demo_payload, 1);
-      LOG_DEBUG("send?:%s", (ret) ? "Y" : "N");
-    }
-#endif
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */

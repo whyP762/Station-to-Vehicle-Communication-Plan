@@ -1,6 +1,7 @@
 #include "protocol_port.h"
 #include "app_config.h"
 #include "protocol.h"
+#include "app_commands.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -41,12 +42,7 @@ static bool protocol_tx(const uint8_t* data, uint16_t len)
 static void protocol_on_frame(uint8_t frame_type, uint8_t frame_seq,
                               const uint8_t* payload, uint16_t len)
 {
-    ESP_LOGI(TAG, "RX frame type=0x%02X seq=%u len=%u",
-             frame_type, frame_seq, (unsigned)len);
-    if ((payload != NULL) && (len > 0U))
-    {
-        ESP_LOG_BUFFER_HEX(TAG, payload, len);
-    }
+    AppCommands_OnFrame(frame_type, frame_seq, payload, len);
 }
 
 static void protocol_on_timeout(uint8_t frame_type, uint8_t frame_seq)
