@@ -3,11 +3,11 @@
 > 工具：Mermaid（GitHub Markdown 原生渲染，VS Code 可用 Markdown Preview Mermaid 插件预览）
 >
 > 对应代码：
-> - `Station/` 站点索引双链表
-> - `Route/` 路线与路径索引双链表
-> - `Sta_Rou_Config/` 配置校验与快照序列化
-> - `Command/` 应用层命令帧类型与 payload 编解码
-> - `protocol/` UART protocol v2 帧、SEQ、CRC-32、ACK/重传
+> - `Common/Station/` 站点索引双链表
+> - `Common/Route/` 路线与路径索引双链表
+> - `Common/Config/` 配置校验与快照序列化
+> - `Common/Command/` 应用层命令帧类型与 payload 编解码
+> - `Lib/Protocol/` UART protocol v2 帧、SEQ、CRC-32、ACK/重传
 
 ---
 

@@ -2,14 +2,10 @@
 #include "app_config.h"
 #include "protocol.h"
 #include "Log.h"
-#include "Command_define.h"
-#include "Command_type.h"
-#include "app_runtime.h"
+#include "app_commands.h"
 
 static UART_protocol_t s_protocol = {0};
 
-
-static uint8_t heart_beat_receive = 0;// 心跳接收次数
 
 static uint8_t s_rx_dma_buf[APP_PROTOCOL_RX_BUFFER_SIZE];
 static volatile uint16_t s_rx_len = 0;
@@ -39,33 +35,7 @@ static bool protocol_tx(const uint8_t* data, uint16_t len)
 static void protocol_on_frame(uint8_t frame_type, uint8_t frame_seq,
                               const uint8_t* frame_data, uint16_t frame_len)
 {
-    (void)frame_seq;
-    switch (frame_type)
-    {
-    case CMD_LINK_HEARTBEAT:
-        LOG_DEBUG("Heartbeat received:%u", ++heart_beat_receive);
-        break;
-    case CMD_CFG_DATA:
-    {
-        LOG_DEBUG("CFG_DATA received, len=%u", frame_len);
-        if (!AppRuntime_ApplyCfgData(frame_data, frame_len))
-        {
-            LOG_WARN("CFG_DATA decode/apply failed, len=%u", frame_len);
-            break;
-        }
-        const AppRuntimeConfig_t *cfg = AppRuntime_GetConfig();
-        LOG_DEBUG("Runtime config ver=%lu routes=%u",
-                  (unsigned long)cfg->config_version, cfg->route_count);
-        for (size_t i = 0; i < cfg->route_count; i++)
-        {
-            LOG_DEBUG("Route %zu: ID=%u, Name=%s",
-                      i, (unsigned)cfg->routes[i].route_id, cfg->routes[i].name);
-        }
-        break;
-    }
-    default:
-        break;
-    }
+    AppCommands_OnFrame(frame_type, frame_seq, frame_data, frame_len);
 }
 
 static void protocol_on_timeout(uint8_t frame_type, uint8_t frame_seq)

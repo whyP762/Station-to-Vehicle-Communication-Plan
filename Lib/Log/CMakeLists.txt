@@ -8,7 +8,10 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 add_library(Log STATIC Log.c)
 
-target_include_directories(Log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(Log PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../StaticQueue
+)
 
 add_executable(test_log test_log.c)
 target_link_libraries(test_log PRIVATE Log)

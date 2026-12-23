@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xE</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../../Lib/Log;../protocol;..\..\Station;..\..\Route;..\..\Sta_Rou_Config;..\..\Command</IncludePath>
+              <IncludePath>../Core/Inc;../App/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../../Lib/Log;../../Lib/StaticQueue;../../Lib/Protocol;../../Common/Station;../../Common/Route;../../Common/Config;../../Common/Command</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -658,17 +658,17 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>protocol</GroupName>
+          <GroupName>Protocol</GroupName>
           <Files>
             <File>
               <FileName>protocol.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\protocol\protocol.c</FilePath>
+              <FilePath>..\..\Lib\Protocol\protocol.c</FilePath>
             </File>
             <File>
               <FileName>crc32.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\protocol\crc32.c</FilePath>
+              <FilePath>..\..\Lib\Protocol\crc32.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -678,17 +678,22 @@
             <File>
               <FileName>app_log.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Core/Src/app_log.c</FilePath>
+              <FilePath>../App/Src/app_log.c</FilePath>
             </File>
             <File>
               <FileName>app_protocol.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Core/Src/app_protocol.c</FilePath>
+              <FilePath>../App/Src/app_protocol.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_commands.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/app_commands.c</FilePath>
             </File>
             <File>
               <FileName>app_runtime.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../Core/Src/app_runtime.c</FilePath>
+              <FilePath>../App/Src/app_runtime.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -698,7 +703,7 @@
             <File>
               <FileName>Station_type.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Station\Station_type.c</FilePath>
+              <FilePath>..\..\Common\Station\Station_type.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -708,17 +713,17 @@
             <File>
               <FileName>Route_type.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Route\Route_type.c</FilePath>
+              <FilePath>..\..\Common\Route\Route_type.c</FilePath>
             </File>
           </Files>
         </Group>
         <Group>
-          <GroupName>Config_Sta_Rou</GroupName>
+          <GroupName>Config</GroupName>
           <Files>
             <File>
               <FileName>config.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Sta_Rou_Config\config.c</FilePath>
+              <FilePath>..\..\Common\Config\config.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -728,7 +733,7 @@
             <File>
               <FileName>Command_type.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\Command\Command_type.c</FilePath>
+              <FilePath>..\..\Common\Command\Command_type.c</FilePath>
             </File>
           </Files>
         </Group>

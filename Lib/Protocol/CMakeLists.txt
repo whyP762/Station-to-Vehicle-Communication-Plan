@@ -17,7 +17,7 @@ add_library(protocol STATIC
 target_include_directories(protocol PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../Log
-    ${CMAKE_CURRENT_SOURCE_DIR}/../static_queue
+    ${CMAKE_CURRENT_SOURCE_DIR}/../StaticQueue
 )
 
 if(PROTOCOL_BUILD_TESTS)
