@@ -3,13 +3,18 @@ idf_component_register(
         "main.c"
         "board.c"
         "protocol_port.c"
+        "config_store.c"
         "protocol/protocol.c"
         "protocol/crc32.c"
         "Log/Log.c"
+        "../../Command/Command_type.c"
     INCLUDE_DIRS
         "."
         "protocol"
         "Log"
+        "../../Command"
+        "../../Station"
+        "../../Route"
     PRIV_REQUIRES
         spi_flash
         esp_driver_gpio

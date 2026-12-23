@@ -18,11 +18,11 @@
 #pragma once
 
 #ifndef UART_PROTOCOL_FRAME_BUFFER_LEN
-#define UART_PROTOCOL_FRAME_BUFFER_LEN 40
+#define UART_PROTOCOL_FRAME_BUFFER_LEN 256
 #endif
 
 #ifndef UART_PROTOCOL_RX_QUEUE_CAPACITY
-#define UART_PROTOCOL_RX_QUEUE_CAPACITY 64
+#define UART_PROTOCOL_RX_QUEUE_CAPACITY 256
 #endif
 
 #include <stddef.h>
@@ -120,10 +120,13 @@ typedef struct
 } Uart_Protocol_ACKFunctionsParameters;
 
 /* 序列化工具（线上统一采用大端序 BE） */
+uint16_t rd_u16_be(const uint8_t* p);
 uint32_t rd_u32_be(const uint8_t* p);
 int16_t  rd_i16_be(const uint8_t* p);
 float    rd_f32_be(const uint8_t* p);
 
+
+void     wr_u16_be(uint8_t* p, uint16_t v);
 void     wr_u32_be(uint8_t* p, uint32_t v);
 void     wr_i16_be(uint8_t* p, int16_t v);
 void     wr_f32_be(uint8_t* p, float f);

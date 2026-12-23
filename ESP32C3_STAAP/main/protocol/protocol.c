@@ -57,6 +57,12 @@ static void __Uart_Protocol_StopWaitingForAck(UART_protocol_t* protocol_instance
  *  Section 1 — 纯工具函数（不访问 protocol_instance，无副作用）
  * ======================================================================== */
 
+
+uint16_t rd_u16_be(const uint8_t* p)
+{
+    return ((uint16_t)p[0] << 8) | (uint16_t)p[1];
+}
+
 uint32_t rd_u32_be(const uint8_t* p)
 {
     return ((uint32_t)p[0] << 24) |
@@ -68,6 +74,12 @@ uint32_t rd_u32_be(const uint8_t* p)
 int16_t rd_i16_be(const uint8_t* p)
 {
     return (int16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
+}
+
+void wr_u16_be(uint8_t* p, uint16_t v)
+{
+    p[0] = (uint8_t)((v >> 8) & 0xFF);
+    p[1] = (uint8_t)(v & 0xFF);
 }
 
 void wr_u32_be(uint8_t* p, uint32_t v)

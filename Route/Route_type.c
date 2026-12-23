@@ -2,28 +2,6 @@
 
 /* ======================== 内部工具函数 ======================== */
 
-static Route_Path_Node_t *path_find_node(Route_Path_t *path, Station_ID_t station_id,
-                                         Route_Path_Index_t *out_index)
-{
-    if (!path || (station_id == STATION_ID_INVALID))
-    {
-        return NULL;
-    }
-
-    for (size_t i = 0; i < ROUTE_PATH_MAX_STATIONS; i++)
-    {
-        if (path->node[i].isValid && path->node[i].station_id == station_id)
-        {
-            if (out_index)
-            {
-                *out_index = (Route_Path_Index_t)i;
-            }
-            return &path->node[i];
-        }
-    }
-    return NULL;
-}
-
 static bool path_contains(const Route_Path_t *path, Station_ID_t station_id)
 {
     if (!path || (station_id == STATION_ID_INVALID))
