@@ -25,8 +25,12 @@
 #define APP_PROTOCOL_FRAME_TAIL2    0x3CU
 
 /* 临时测试：每秒发送一帧，验证链路后改 0 */
-#define APP_PROTOCOL_DEMO_TX_ENABLE     1U
+#define APP_PROTOCOL_DEMO_TX_ENABLE     0U
 #define APP_PROTOCOL_DEMO_TX_INTERVAL_MS 200U
 #define APP_PROTOCOL_DEMO_FRAME_TYPE    0x00U
+
+/* 临时测试： 测试数据结构*/
+#define APP_STATION_LIST_TEST_ENABLE 1U
+#define APP_ROUTE_LIST_TEST_ENABLE   1U
 
 #endif // __APP_CONFIG_H

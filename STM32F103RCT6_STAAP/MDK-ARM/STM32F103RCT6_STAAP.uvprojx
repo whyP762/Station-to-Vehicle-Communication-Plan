@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F103xE</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../../Lib/Log;../protocol</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F1xx_HAL_Driver/Inc/Legacy;../Drivers/STM32F1xx_HAL_Driver/Inc;../Drivers/CMSIS/Device/ST/STM32F1xx/Include;../Drivers/CMSIS/Include;../../Lib/Log;../protocol;..\..\Station;..\..\Route</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -684,6 +684,26 @@
               <FileName>app_protocol.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/app_protocol.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Station</GroupName>
+          <Files>
+            <File>
+              <FileName>Station_type.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Station\Station_type.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Route</GroupName>
+          <Files>
+            <File>
+              <FileName>Route_type.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Route\Route_type.c</FilePath>
             </File>
           </Files>
         </Group>
