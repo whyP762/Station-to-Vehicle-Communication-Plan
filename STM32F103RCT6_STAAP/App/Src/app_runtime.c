@@ -20,13 +20,15 @@ bool AppRuntime_ApplyCfgData(const uint8_t* payload, uint16_t len)
         return false;
     }
 
-    /* 相同版本视为已同步，不重复覆盖运行态 */
-    if (s_runtime_cfg.config_version == cfg.config_version)
+    /* 相同版本且角色一致视为已同步，不重复覆盖运行态 */
+    if ((s_runtime_cfg.config_version == cfg.config_version) &&
+        (s_runtime_cfg.role == cfg.role))
     {
         return true;
     }
 
     s_runtime_cfg.config_version = cfg.config_version;
+    s_runtime_cfg.role = cfg.role;
     s_runtime_cfg.route_count = cfg.route_count;
     memset(s_runtime_cfg.routes, 0, sizeof(s_runtime_cfg.routes));
     memcpy(s_runtime_cfg.routes, cfg.routes,

@@ -3,9 +3,7 @@
 
 #define DEFAULT_TIMEOUT_THRESHOLD_MS        200u
 #define DEFALUT_TIMEOUT_MAX_RETRY_TIMES     3u
-#define UART_PROTOCOL_FRAME_OVERHEAD        11u
 #define UART_PROTOCOL_PAYLOAD_OFFSET        5u
-#define UART_PROTOCOL_MAX_PAYLOAD_SIZE      (UART_PROTOCOL_FRAME_BUFFER_LEN - UART_PROTOCOL_FRAME_OVERHEAD)
 
 #if UART_PROTOCOL_FRAME_BUFFER_LEN <= UART_PROTOCOL_FRAME_OVERHEAD
 #error "UART_PROTOCOL_FRAME_BUFFER_LEN is too small for protocol v2 frame"
@@ -908,6 +906,16 @@ bool Uart_Protocol_Transmit_Frame_Seq(UART_protocol_t* protocol_instance, const 
     }
     protocol_instance->tx_seq = (uint8_t)(seq + 1u);
     return true;
+}
+
+bool Uart_Protocol_IsWaitingAck(const UART_protocol_t* protocol_instance)
+{
+    if (!protocol_instance)
+    {
+        return false;
+    }
+    return __Uart_Protocol_ReadBitFlag(protocol_instance, isEnableAck) &&
+           __Uart_Protocol_ReadBitFlag(protocol_instance, isWatingForAck);
 }
 
 bool Uart_Protocol_Loop(UART_protocol_t* protocol_instance)

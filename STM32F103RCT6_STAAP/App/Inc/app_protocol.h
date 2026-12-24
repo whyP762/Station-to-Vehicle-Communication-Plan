@@ -14,6 +14,9 @@ void AppProtocol_Poll(void);
 /* 发送一帧业务数据，type 不能为 0xFF */
 bool AppProtocol_Send(uint8_t type, const uint8_t* data, uint8_t len);
 
+/* 当前 TX 队列为空且没有在等 ACK 的帧 */
+bool AppProtocol_IsTxIdle(void);
+
 /* HAL 回调转接，由 main.c 的 HAL 回调调用 */
 void AppProtocol_OnRxEvent(UART_HandleTypeDef* huart, uint16_t size);
 void AppProtocol_OnError(UART_HandleTypeDef* huart);

@@ -25,6 +25,9 @@
 #define UART_PROTOCOL_RX_QUEUE_CAPACITY 256
 #endif
 
+#define UART_PROTOCOL_FRAME_OVERHEAD    11u
+#define UART_PROTOCOL_MAX_PAYLOAD_SIZE  (UART_PROTOCOL_FRAME_BUFFER_LEN - UART_PROTOCOL_FRAME_OVERHEAD)
+
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -149,6 +152,9 @@ bool Uart_Protocol_Transmit_Frame(UART_protocol_t* protocol_instance, const uint
  * @note  成功后内部自增序号会被设置为 seq + 1，避免后续自动帧序号冲突
  */
 bool Uart_Protocol_Transmit_Frame_Seq(UART_protocol_t* protocol_instance, const uint8_t* data, uint8_t type, uint8_t len, uint8_t seq);
+
+/* 当前是否正在等待上一帧的 ACK（停等窗口被占用） */
+bool Uart_Protocol_IsWaitingAck(const UART_protocol_t* protocol_instance);
 
 bool Uart_Protocol_Loop(UART_protocol_t* protocol_instance);
 /************************ 发送/接受 *********************** */

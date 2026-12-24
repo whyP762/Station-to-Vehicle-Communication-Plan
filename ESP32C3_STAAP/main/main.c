@@ -8,6 +8,7 @@
 #include "board.h"
 #include "protocol_port.h"
 #include "config_store.h"
+#include "app_commands.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -38,7 +39,8 @@ void app_main(void)
             last_blink_tick = now;
             board_led_toggle();
         }
-        if ((now - last_heartbeat_tick) >= pdMS_TO_TICKS(CMD_HEARTBEAT_INTERVAL_MS))
+        if (AppCommands_IsLinkReady() &&
+            ((now - last_heartbeat_tick) >= pdMS_TO_TICKS(CMD_HEARTBEAT_INTERVAL_MS)))
         {
             /* 只有发送成功（未被停等挡掉）才推进心跳计时，避免漏掉整拍 */
             if (protocol_port_send(CMD_LINK_HEARTBEAT, NULL, 0))

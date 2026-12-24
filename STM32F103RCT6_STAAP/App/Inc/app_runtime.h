@@ -8,6 +8,7 @@
 typedef struct AppRuntimeConfig
 {
     uint32_t config_version;
+    uint8_t  role;          /* CMD_NODE_ROLE_* */
     uint8_t  route_count;
     Command_CfgRoute_t routes[CMD_MAX_ROUTES];
 } AppRuntimeConfig_t;

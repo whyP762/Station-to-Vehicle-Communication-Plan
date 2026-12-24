@@ -208,9 +208,16 @@ size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
         return 0;
     }
 
+    if ((cmd->role != CMD_NODE_ROLE_STATION) &&
+        (cmd->role != CMD_NODE_ROLE_VEHICLE))
+    {
+        return 0;
+    }
+
     cmd_writer_t w;
     writer_init(&w, buffer, buffer_size);
     writer_u32(&w, cmd->config_version);
+    writer_u8(&w, cmd->role);
     writer_u8(&w, cmd->route_count);
     for (uint8_t i = 0; i < cmd->route_count; i++)
     {
@@ -223,7 +230,7 @@ size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
 bool Command_CfgData_Decode(const uint8_t *buffer, size_t length,
                             Command_CfgData_t *cmd)
 {
-    if (!buffer || !cmd || (length < 5U))
+    if (!buffer || !cmd || (length < 6U))
     {
         return false;
     }
@@ -232,8 +239,11 @@ bool Command_CfgData_Decode(const uint8_t *buffer, size_t length,
     reader_init(&r, buffer, length);
     memset(cmd, 0, sizeof(*cmd));
     cmd->config_version = reader_u32(&r);
+    cmd->role = reader_u8(&r);
     cmd->route_count = reader_u8(&r);
-    if (!r.ok || (cmd->route_count > CMD_MAX_ROUTES))
+    if (!r.ok || (cmd->route_count > CMD_MAX_ROUTES) ||
+        ((cmd->role != CMD_NODE_ROLE_STATION) &&
+         (cmd->role != CMD_NODE_ROLE_VEHICLE)))
     {
         return false;
     }

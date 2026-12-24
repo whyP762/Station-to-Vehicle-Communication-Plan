@@ -6,6 +6,18 @@
 
 static UART_protocol_t s_protocol = {0};
 
+typedef struct
+{
+    uint8_t type;
+    uint8_t len;
+    uint8_t payload[UART_PROTOCOL_MAX_PAYLOAD_SIZE];
+} AppProtocol_TxItem_t;
+
+DECLARE_STATIC_QUEUE(APP_PROTOCOL_TX_QUEUE, AppProtocol_TxItem_t,
+                     APP_PROTOCOL_TX_QUEUE_DEPTH)
+
+static APP_PROTOCOL_TX_QUEUE_t s_tx_queue;
+
 
 static uint8_t s_rx_dma_buf[APP_PROTOCOL_RX_BUFFER_SIZE];
 static volatile uint16_t s_rx_len = 0;
@@ -64,8 +76,26 @@ static void protocol_start_rx(void)
     }
 }
 
+static void app_protocol_tx_drain(void)
+{
+    AppProtocol_TxItem_t item;
+
+    while (!Uart_Protocol_IsWaitingAck(&s_protocol) &&
+           APP_PROTOCOL_TX_QUEUE_PEEK(&s_tx_queue, &item))
+    {
+        if (!Uart_Protocol_Transmit_Frame(&s_protocol, item.payload,
+                                          item.type, item.len))
+        {
+            break;
+        }
+        (void)APP_PROTOCOL_TX_QUEUE_POP(&s_tx_queue, &item);
+    }
+}
+
 bool AppProtocol_Init(void)
 {
+    APP_PROTOCOL_TX_QUEUE_INIT(&s_tx_queue);
+
     const Uart_Protocol_FunctionsParameters proto_param = {
         .Head_Tial_Frame_struct = s_frame_cfg,
         .transmit_function = protocol_tx,
@@ -112,11 +142,25 @@ void AppProtocol_Poll(void)
 
     /* 每次处理一个字节并检查 ACK 超时/解析看门狗，必须每轮循环调用 */
     (void)Uart_Protocol_Loop(&s_protocol);
+    app_protocol_tx_drain();
 }
 
 bool AppProtocol_Send(uint8_t type, const uint8_t* data, uint8_t len)
 {
-    return Uart_Protocol_Transmit_Frame(&s_protocol, data, type, len);
+    if ((type == 0xFFU) || (len > UART_PROTOCOL_MAX_PAYLOAD_SIZE) ||
+        ((data == NULL) && (len > 0U)))
+    {
+        return false;
+    }
+
+    AppProtocol_TxItem_t item;
+    item.type = type;
+    item.len = len;
+    if (len > 0U)
+    {
+        memcpy(item.payload, data, len);
+    }
+    return APP_PROTOCOL_TX_QUEUE_PUSH(&s_tx_queue, item);
 }
 
 void AppProtocol_OnRxEvent(UART_HandleTypeDef* huart, uint16_t size)

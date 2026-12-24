@@ -2,8 +2,8 @@
 #define __STATION_DEFINE_H__
 
 
-#define ENTER_CRITICAL_SECTION()   
-#define EXIT_CRITICAL_SECTION()    
+#define ENTER_CRITICAL_SECTION()
+#define EXIT_CRITICAL_SECTION()
 
 #define STATION_ID_INVALID 0xFFFFU
 #define STATION_NEXT_INDEX_NULL  0XFFU
@@ -13,7 +13,8 @@
 #define STATION_AP_PASSWORD_MAX_LEN 32U
 #define STATION_IP_ADDRESS_MAX_LEN 16U
 
-#define STATION_NODE_MAX_COUNT 32U
+/* Station_List 现在表示一条路线的站点有序序列，容量与单条路线最大站点数一致 */
+#define STATION_NODE_MAX_COUNT 20U
 
 
 #endif // !__STATION_DEFINE_H__

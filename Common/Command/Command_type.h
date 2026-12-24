@@ -46,11 +46,12 @@ typedef struct Command_CfgRoute
 typedef struct Command_CfgData
 {
     uint32_t config_version;
-    uint8_t route_count;
+    uint8_t  role;          /* CMD_NODE_ROLE_* */
+    uint8_t  route_count;
     Command_CfgRoute_t routes[CMD_MAX_ROUTES];
 } Command_CfgData_t;
 
-/* [config_version:4][route_count:1]
+/* [config_version:4][role:1][route_count:1]
  * repeat: [route_id:2][name_len:1][name...] */
 size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
                               uint8_t *buffer, size_t buffer_size);

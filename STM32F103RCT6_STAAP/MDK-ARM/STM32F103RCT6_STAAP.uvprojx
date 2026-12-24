@@ -658,7 +658,7 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>Protocol</GroupName>
+          <GroupName>protocol</GroupName>
           <Files>
             <File>
               <FileName>protocol.c</FileName>

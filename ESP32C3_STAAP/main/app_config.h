@@ -28,6 +28,7 @@
 #define PROTOCOL_RX_CHUNK_SIZE     32U
 #define PROTOCOL_POLL_INTERVAL_MS  10U
 #define PROTOCOL_PARSE_TIMEOUT_MS  200U
+#define PROTOCOL_TX_QUEUE_CAPACITY 8U
 
 /* 应用参数 */
 #define LED_BLINK_INTERVAL_MS      500U
@@ -35,5 +36,8 @@
 
 /* 命令参数*/
 #define CMD_HEARTBEAT_INTERVAL_MS 1000U
+
+/* 路线参数 */
+#define ROUTE_DATA_MAX_COUNT      32U
 
 #endif // __APP_CONFIG_H__
