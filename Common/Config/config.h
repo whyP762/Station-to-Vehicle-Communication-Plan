@@ -9,8 +9,8 @@
 #include "Command_type.h"
 
 #define CONFIG_MAGIC                 0x4253U   /* "BS" */
-#define CONFIG_FORMAT_VERSION        2U
-#define CONFIG_SERIALIZED_MAX_SIZE   16384U
+#define CONFIG_FORMAT_VERSION        3U
+#define CONFIG_SERIALIZED_MAX_SIZE   32768U
 
 /*
  * 站点配置字段表（X-Macro）：
@@ -31,20 +31,21 @@
     X_STR(name, ROUTE_NAME_MAX_LEN, 0x11)
 
 /*
- * 配置快照二进制格式 v2（位置式、大端序）：
- * Route 自己持有完整站点序列，不再有全局 StationList 和 station_id 去重。
+ * 配置快照二进制格式 v3（位置式、大端序）：
+ * 每条路线包含顺/逆两个方向的站点序列（两个 Station_List_t）。
  *
  * [magic:2][format_version:1][config_version:4][route_count:1]
  * repeat route_count:
  *   [route_id:2]
  *   [route_name_len:1][route_name bytes...]
- *   [station_count:1]
- *   repeat station_count:
- *     [station_id:2]
- *     [name_len:1][name bytes...]
- *     [AP_name_len:1][AP_name bytes...]
- *     [AP_password_len:1][AP_password bytes...]
- *     [IP_address_len:1][IP_address bytes...]
+ *   repeat 2 (方向顺序：FORWARD=0，REVERSE=1):
+ *     [station_count:1]
+ *     repeat station_count:
+ *       [station_id:2]
+ *       [name_len:1][name bytes...]
+ *       [AP_name_len:1][AP_name bytes...]
+ *       [AP_password_len:1][AP_password bytes...]
+ *       [IP_address_len:1][IP_address bytes...]
  * [crc32:4]  覆盖前面所有字节（CRC-32/ISO-HDLC）
  */
 

@@ -9,31 +9,17 @@
 #include "Route_type.h"
 
 /*
- * 回调里常用写法（AppProtocol 的 frame_received_handler）：
- *
- * switch (frame_type)
- * {
- * case CMD_COUNTS_UPDATE:
- * {
- *     Command_CountsUpdate_t cmd;
- *     if (!Command_CountsUpdate_Decode(frame_data, frame_len, &cmd))
- *     {
- *         LOG_WARN("bad COUNTS_UPDATE len=%u", frame_len);
- *         break;
- *     }
- *     // 更新界面/人数状态，例如：ui_set_counts(&cmd);
- *     break;
- * }
- * case CMD_LINK_HEARTBEAT:
- *     // 标记 ESP32 在线 / 刷新最近通信时间
- *     break;
- * default:
- *     break;
- * }
+ * 统一命令接口：
+ *   发送：按命令枚举填好 CommandParam_t 对应成员，再调用 Command_Encode()
+ *   接收：调用 Command_Decode()，成功后可读取 CommandParam_t 对应成员
+ * 无负载命令（LINK_SYN/LINK_SYN_ACK/LINK_ACK/LINK_HEARTBEAT/CFG_GET）
+ * 的 param 可以传 NULL。
  */
 
 /* 命令名（调试/日志用），未知命令返回 "UNKNOWN" */
 const char *Command_GetName(uint8_t cmd);
+
+/* ======================== 载荷结构体 ======================== */
 
 /* ======================== 配置摘要 ======================== */
 
@@ -53,10 +39,6 @@ typedef struct Command_CfgData
 
 /* [config_version:4][role:1][route_count:1]
  * repeat: [route_id:2][name_len:1][name...] */
-size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
-                              uint8_t *buffer, size_t buffer_size);
-bool Command_CfgData_Decode(const uint8_t *buffer, size_t length,
-                            Command_CfgData_t *cmd);
 
 /* ======================== 人数类 ======================== */
 
@@ -68,15 +50,12 @@ typedef struct Command_CountItem
 
 typedef struct Command_CountsReport
 {
+    uint8_t dir;
     uint8_t count;
     Command_CountItem_t items[CMD_MAX_ROUTES];
 } Command_CountsReport_t;
 
-/* [count:1] repeat: [route_id:2][waiting:1] */
-size_t Command_CountsReport_Encode(const Command_CountsReport_t *cmd,
-                                   uint8_t *buffer, size_t buffer_size);
-bool Command_CountsReport_Decode(const uint8_t *buffer, size_t length,
-                                 Command_CountsReport_t *cmd);
+/* [dir:1][count:1] repeat: [route_id:2][waiting:1] */
 
 typedef struct Command_CountsUpdate
 {
@@ -89,21 +68,13 @@ typedef struct Command_CountsUpdate
 
 /* [config_version:4][dir:1][online:1][count:1]
  * repeat: [route_id:2][waiting:1] */
-size_t Command_CountsUpdate_Encode(const Command_CountsUpdate_t *cmd,
-                                   uint8_t *buffer, size_t buffer_size);
-bool Command_CountsUpdate_Decode(const uint8_t *buffer, size_t length,
-                                 Command_CountsUpdate_t *cmd);
 
 typedef struct Command_Clear
 {
     Route_ID_t route_id;
 } Command_Clear_t;
 
-/* [route_id:2] */
-size_t Command_Clear_Encode(const Command_Clear_t *cmd,
-                            uint8_t *buffer, size_t buffer_size);
-bool Command_Clear_Decode(const uint8_t *buffer, size_t length,
-                          Command_Clear_t *cmd);
+/* [route_id:2]，CLEAR_REQ / CLEAR_FORWARD / CLEAR_DONE 共用 */
 
 /* ======================== 网络/状态类 ======================== */
 
@@ -116,10 +87,6 @@ typedef struct Command_NetStatus
 } Command_NetStatus_t;
 
 /* [state:1][station_id:2][rssi:1][online:1] */
-size_t Command_NetStatus_Encode(const Command_NetStatus_t *cmd,
-                                uint8_t *buffer, size_t buffer_size);
-bool Command_NetStatus_Decode(const uint8_t *buffer, size_t length,
-                              Command_NetStatus_t *cmd);
 
 /* ======================== 时间类 ======================== */
 
@@ -134,9 +101,35 @@ typedef struct Command_TimeSet
 } Command_TimeSet_t;
 
 /* [year:2][month:1][day:1][hour:1][minute:1][second:1] */
-size_t Command_TimeSet_Encode(const Command_TimeSet_t *cmd,
-                              uint8_t *buffer, size_t buffer_size);
-bool Command_TimeSet_Decode(const uint8_t *buffer, size_t length,
-                            Command_TimeSet_t *cmd);
+
+/* ======================== 统一参数联合体 ======================== */
+
+typedef union CommandParam
+{
+    Command_CfgData_t      cfg_data;
+    Command_CountsReport_t counts_report;
+    Command_CountsUpdate_t counts_update;
+    Command_Clear_t        clear;
+    Command_NetStatus_t    net_status;
+    Command_TimeSet_t      time_set;
+} CommandParam_t;
+
+/* ======================== 统一编解码接口 ======================== */
+
+/*
+ * 按 type 选择 codec 编码 param。
+ * - 成功返回 true，实际 payload 长度写入 out_len（无负载命令为 0）
+ * - param、buffer、out_len 为空或 type 不支持时返回 false
+ */
+bool Command_Encode(CommandType_t type, const CommandParam_t *param,
+                    uint8_t *buffer, size_t buffer_size, size_t *out_len);
+
+/*
+ * 按 type 选择 codec 解码 payload 到 param（先整体清零再填充对应成员）。
+ * - 成功返回 true
+ * - type 不支持、长度不符或内容非法时返回 false
+ */
+bool Command_Decode(CommandType_t type, const uint8_t *buffer, size_t length,
+                    CommandParam_t *param);
 
 #endif // !__COMMAND_TYPE_H__

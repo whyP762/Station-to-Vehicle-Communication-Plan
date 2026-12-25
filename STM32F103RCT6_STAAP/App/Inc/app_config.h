@@ -23,6 +23,9 @@
 #define APP_LINK_SYN_INTERVAL_MS      500U
 #define APP_LINK_HEARTBEAT_TIMEOUT_MS 3000U
 
+/* 命令联调开关：站点角色收到 CFG_DATA 后立即上报一次测试人数 */
+#define APP_CMD_TEST_COUNTS_REPORT    0U
+
 /* 帧头帧尾，必须和 ESP32 端配置一致 */
 #define APP_PROTOCOL_FRAME_HEADER1  0xA5U
 #define APP_PROTOCOL_FRAME_HEADER2  0x5AU

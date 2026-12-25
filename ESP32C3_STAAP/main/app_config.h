@@ -37,6 +37,9 @@
 /* 命令参数*/
 #define CMD_HEARTBEAT_INTERVAL_MS 1000U
 
+/* 命令联调开关：车辆角色链路建立后立即下发一次测试人数 */
+#define APP_CMD_TEST_COUNTS_UPDATE 0U
+
 /* 路线参数 */
 #define ROUTE_DATA_MAX_COUNT      32U
 

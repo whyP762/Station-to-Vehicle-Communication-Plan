@@ -11,16 +11,18 @@
 typedef uint16_t Route_ID_t;
 
 /*
- * 路线节点直接拥有自己的站点序列：
- * Route -> Station_List_t -> Station_Node_t...
- * 站点的顺序由 Station_List_t 的双向索引链表维护，允许同一站点重复出现。
+ * 路线节点直接拥有两个方向的站点序列：
+ *   stations[STATION_DIR_FORWARD] / stations[STATION_DIR_REVERSE]
+ * 每张表都按该方向的行驶顺序排列，站点 AP 信息可独立配置；
+ * 方向只用于选择表，不再用 prev/next 表达反向遍历。
+ * 完整路径表只保存在车辆端 ESP32 配置里。
  */
 typedef struct Route_Node
 {
     Route_ID_t     id;
     bool           isValid;
     char           name[ROUTE_NAME_MAX_LEN];
-    Station_List_t stations;
+    Station_List_t stations[2];     /* 下标：Station_Direction_t */
     uint8_t        prev_index;
     uint8_t        next_index;
 } Route_Node_t;
@@ -52,28 +54,41 @@ bool Route_List_ContainsStation(const Route_List_t *list,
 void Route_List_ForEach(const Route_List_t *list, void (*callback)(const Route_Node_t *route));
 void Route_List_ForEachReverse(const Route_List_t *list, void (*callback)(const Route_Node_t *route));
 
-/* 路线内部站点序列管理 */
-Station_List_t *Route_GetStations(Route_Node_t *route);
-const Station_List_t *Route_GetStationsConst(const Route_Node_t *route);
+/* 路线内部站点序列管理（均按 direction 选择顺/逆方向表） */
+Station_List_t *Route_GetStations(Route_Node_t *route,
+                                  Station_Direction_t direction);
+const Station_List_t *Route_GetStationsConst(const Route_Node_t *route,
+                                             Station_Direction_t direction);
 
-bool Route_Station_Append(Route_Node_t *route, const Station_Node_t *station);
+bool Route_Station_Append(Route_Node_t *route,
+                          Station_Direction_t direction,
+                          const Station_Node_t *station);
 bool Route_Station_InsertAfterIndex(Route_Node_t *route,
+                                    Station_Direction_t direction,
                                     Station_Index_t target_index,
                                     const Station_Node_t *station);
 bool Route_Station_InsertBeforeIndex(Route_Node_t *route,
+                                     Station_Direction_t direction,
                                      Station_Index_t target_index,
                                      const Station_Node_t *station);
-bool Route_Station_RemoveAt(Route_Node_t *route, Station_Index_t index);
+bool Route_Station_RemoveAt(Route_Node_t *route,
+                            Station_Direction_t direction,
+                            Station_Index_t index);
 bool Route_FindStationFirst(const Route_Node_t *route,
+                            Station_Direction_t direction,
                             Station_ID_t station_id,
                             Station_Index_t *out_index);
+/* 任一方向表包含该站点即返回 true（站点视图过滤使用） */
 bool Route_HasStation(const Route_Node_t *route, Station_ID_t station_id);
-size_t Route_GetStationCount(const Route_Node_t *route);
+size_t Route_GetStationCount(const Route_Node_t *route,
+                             Station_Direction_t direction);
 const Station_Node_t *Route_GetStation(const Route_Node_t *route,
+                                       Station_Direction_t direction,
                                        Station_Index_t index);
+/* 在指定方向表内取当前站点的下一站（按该表行驶顺序） */
 bool Route_GetNeighborByIndex(const Route_Node_t *route,
-                              Station_Index_t current_index,
                               Station_Direction_t direction,
+                              Station_Index_t current_index,
                               Station_Index_t *neighbor_index);
 
 #endif // !__ROUTE_TYPE_H__

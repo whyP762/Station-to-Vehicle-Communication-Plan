@@ -171,7 +171,13 @@ const char *Command_GetName(uint8_t cmd)
     }
 }
 
-/* ======================== 人数条目公共编解码 ======================== */
+/* ======================== codec 公共函数 ======================== */
+
+typedef bool (*CommandEncodeFn_t)(const CommandParam_t *param,
+                                  uint8_t *buffer, size_t buffer_size,
+                                  size_t *out_len);
+typedef bool (*CommandDecodeFn_t)(const uint8_t *buffer, size_t length,
+                                  CommandParam_t *param);
 
 static void encode_count_items(cmd_writer_t *w, uint8_t count,
                                const Command_CountItem_t *items)
@@ -198,20 +204,55 @@ static bool decode_count_items(cmd_reader_t *r, uint8_t count,
     return true;
 }
 
+/* ======================== 无负载命令 ======================== */
+
+static bool encode_empty(const CommandParam_t *param, uint8_t *buffer,
+                         size_t buffer_size, size_t *out_len)
+{
+    (void)param;
+    (void)buffer;
+    (void)buffer_size;
+    if (!out_len)
+    {
+        return false;
+    }
+    *out_len = 0U;
+    return true;
+}
+
+static bool decode_empty(const uint8_t *buffer, size_t length,
+                         CommandParam_t *param)
+{
+    (void)buffer;
+    (void)param;
+    return length == 0U;
+}
+
 /* ======================== CFG_DATA ======================== */
 
-size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
-                              uint8_t *buffer, size_t buffer_size)
+static bool encode_cfg_data(const CommandParam_t *param, uint8_t *buffer,
+                            size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer || (cmd->route_count > CMD_MAX_ROUTES))
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
     }
-
-    if ((cmd->role != CMD_NODE_ROLE_STATION) &&
-        (cmd->role != CMD_NODE_ROLE_VEHICLE))
+    const Command_CfgData_t *cmd = &param->cfg_data;
+    if (cmd->route_count > CMD_MAX_ROUTES)
     {
-        return 0;
+        return false;
+    }
+    if (cmd->role == CMD_NODE_ROLE_UNKNOWN)
+    {
+        if (cmd->route_count != 0U)
+        {
+            return false;
+        }
+    }
+    else if ((cmd->role != CMD_NODE_ROLE_STATION) &&
+             (cmd->role != CMD_NODE_ROLE_VEHICLE))
+    {
+        return false;
     }
 
     cmd_writer_t w;
@@ -224,26 +265,41 @@ size_t Command_CfgData_Encode(const Command_CfgData_t *cmd,
         writer_u16(&w, cmd->routes[i].route_id);
         writer_str(&w, cmd->routes[i].name, ROUTE_NAME_MAX_LEN);
     }
-    return w.ok ? w.pos : 0;
-}
-
-bool Command_CfgData_Decode(const uint8_t *buffer, size_t length,
-                            Command_CfgData_t *cmd)
-{
-    if (!buffer || !cmd || (length < 6U))
+    if (!w.ok)
     {
         return false;
     }
+    *out_len = w.pos;
+    return true;
+}
+
+static bool decode_cfg_data(const uint8_t *buffer, size_t length,
+                            CommandParam_t *param)
+{
+    if (!buffer || !param || (length < 6U))
+    {
+        return false;
+    }
+    Command_CfgData_t *cmd = &param->cfg_data;
 
     cmd_reader_t r;
     reader_init(&r, buffer, length);
-    memset(cmd, 0, sizeof(*cmd));
     cmd->config_version = reader_u32(&r);
     cmd->role = reader_u8(&r);
     cmd->route_count = reader_u8(&r);
-    if (!r.ok || (cmd->route_count > CMD_MAX_ROUTES) ||
-        ((cmd->role != CMD_NODE_ROLE_STATION) &&
-         (cmd->role != CMD_NODE_ROLE_VEHICLE)))
+    if (!r.ok || (cmd->route_count > CMD_MAX_ROUTES))
+    {
+        return false;
+    }
+    if (cmd->role == CMD_NODE_ROLE_UNKNOWN)
+    {
+        if (cmd->route_count != 0U)
+        {
+            return false;
+        }
+    }
+    else if ((cmd->role != CMD_NODE_ROLE_STATION) &&
+             (cmd->role != CMD_NODE_ROLE_VEHICLE))
     {
         return false;
     }
@@ -261,32 +317,44 @@ bool Command_CfgData_Decode(const uint8_t *buffer, size_t length,
 
 /* ======================== COUNTS_REPORT ======================== */
 
-size_t Command_CountsReport_Encode(const Command_CountsReport_t *cmd,
-                                   uint8_t *buffer, size_t buffer_size)
+static bool encode_counts_report(const CommandParam_t *param, uint8_t *buffer,
+                                 size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer || (cmd->count > CMD_MAX_ROUTES))
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
     }
-
-    cmd_writer_t w;
-    writer_init(&w, buffer, buffer_size);
-    writer_u8(&w, cmd->count);
-    encode_count_items(&w, cmd->count, cmd->items);
-    return w.ok ? w.pos : 0;
-}
-
-bool Command_CountsReport_Decode(const uint8_t *buffer, size_t length,
-                                 Command_CountsReport_t *cmd)
-{
-    if (!buffer || !cmd || (length < 1U))
+    const Command_CountsReport_t *cmd = &param->counts_report;
+    if (cmd->count > CMD_MAX_ROUTES)
     {
         return false;
     }
 
+    cmd_writer_t w;
+    writer_init(&w, buffer, buffer_size);
+    writer_u8(&w, cmd->dir);
+    writer_u8(&w, cmd->count);
+    encode_count_items(&w, cmd->count, cmd->items);
+    if (!w.ok)
+    {
+        return false;
+    }
+    *out_len = w.pos;
+    return true;
+}
+
+static bool decode_counts_report(const uint8_t *buffer, size_t length,
+                                 CommandParam_t *param)
+{
+    if (!buffer || !param || (length < 2U))
+    {
+        return false;
+    }
+    Command_CountsReport_t *cmd = &param->counts_report;
+
     cmd_reader_t r;
     reader_init(&r, buffer, length);
-    memset(cmd, 0, sizeof(*cmd));
+    cmd->dir = reader_u8(&r);
     cmd->count = reader_u8(&r);
     if (!r.ok || (cmd->count > CMD_MAX_ROUTES))
     {
@@ -298,12 +366,17 @@ bool Command_CountsReport_Decode(const uint8_t *buffer, size_t length,
 
 /* ======================== COUNTS_UPDATE ======================== */
 
-size_t Command_CountsUpdate_Encode(const Command_CountsUpdate_t *cmd,
-                                   uint8_t *buffer, size_t buffer_size)
+static bool encode_counts_update(const CommandParam_t *param, uint8_t *buffer,
+                                 size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer || (cmd->count > CMD_MAX_ROUTES))
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
+    }
+    const Command_CountsUpdate_t *cmd = &param->counts_update;
+    if (cmd->count > CMD_MAX_ROUTES)
+    {
+        return false;
     }
 
     cmd_writer_t w;
@@ -313,20 +386,25 @@ size_t Command_CountsUpdate_Encode(const Command_CountsUpdate_t *cmd,
     writer_u8(&w, cmd->online);
     writer_u8(&w, cmd->count);
     encode_count_items(&w, cmd->count, cmd->items);
-    return w.ok ? w.pos : 0;
-}
-
-bool Command_CountsUpdate_Decode(const uint8_t *buffer, size_t length,
-                                 Command_CountsUpdate_t *cmd)
-{
-    if (!buffer || !cmd || (length < 7U))
+    if (!w.ok)
     {
         return false;
     }
+    *out_len = w.pos;
+    return true;
+}
+
+static bool decode_counts_update(const uint8_t *buffer, size_t length,
+                                 CommandParam_t *param)
+{
+    if (!buffer || !param || (length < 7U))
+    {
+        return false;
+    }
+    Command_CountsUpdate_t *cmd = &param->counts_update;
 
     cmd_reader_t r;
     reader_init(&r, buffer, length);
-    memset(cmd, 0, sizeof(*cmd));
     cmd->config_version = reader_u32(&r);
     cmd->dir = reader_u8(&r);
     cmd->online = reader_u8(&r);
@@ -341,57 +419,71 @@ bool Command_CountsUpdate_Decode(const uint8_t *buffer, size_t length,
 
 /* ======================== CLEAR ======================== */
 
-size_t Command_Clear_Encode(const Command_Clear_t *cmd,
-                            uint8_t *buffer, size_t buffer_size)
+static bool encode_clear(const CommandParam_t *param, uint8_t *buffer,
+                         size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer)
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
     }
     cmd_writer_t w;
     writer_init(&w, buffer, buffer_size);
-    writer_u16(&w, cmd->route_id);
-    return w.ok ? w.pos : 0;
+    writer_u16(&w, param->clear.route_id);
+    if (!w.ok)
+    {
+        return false;
+    }
+    *out_len = w.pos;
+    return true;
 }
 
-bool Command_Clear_Decode(const uint8_t *buffer, size_t length,
-                          Command_Clear_t *cmd)
+static bool decode_clear(const uint8_t *buffer, size_t length,
+                         CommandParam_t *param)
 {
-    if (!buffer || !cmd || (length != 2U))
+    if (!buffer || !param || (length != 2U))
     {
         return false;
     }
     cmd_reader_t r;
     reader_init(&r, buffer, length);
-    cmd->route_id = reader_u16(&r);
+    param->clear.route_id = reader_u16(&r);
     return r.ok && (r.pos == length);
 }
 
 /* ======================== NET_STATUS ======================== */
 
-size_t Command_NetStatus_Encode(const Command_NetStatus_t *cmd,
-                                uint8_t *buffer, size_t buffer_size)
+static bool encode_net_status(const CommandParam_t *param, uint8_t *buffer,
+                              size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer)
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
     }
+    const Command_NetStatus_t *cmd = &param->net_status;
+
     cmd_writer_t w;
     writer_init(&w, buffer, buffer_size);
     writer_u8(&w, cmd->state);
     writer_u16(&w, cmd->station_id);
     writer_u8(&w, (uint8_t)cmd->rssi);
     writer_u8(&w, cmd->online);
-    return w.ok ? w.pos : 0;
-}
-
-bool Command_NetStatus_Decode(const uint8_t *buffer, size_t length,
-                              Command_NetStatus_t *cmd)
-{
-    if (!buffer || !cmd || (length != 5U))
+    if (!w.ok)
     {
         return false;
     }
+    *out_len = w.pos;
+    return true;
+}
+
+static bool decode_net_status(const uint8_t *buffer, size_t length,
+                              CommandParam_t *param)
+{
+    if (!buffer || !param || (length != 5U))
+    {
+        return false;
+    }
+    Command_NetStatus_t *cmd = &param->net_status;
+
     cmd_reader_t r;
     reader_init(&r, buffer, length);
     cmd->state = reader_u8(&r);
@@ -403,13 +495,15 @@ bool Command_NetStatus_Decode(const uint8_t *buffer, size_t length,
 
 /* ======================== TIME_SET ======================== */
 
-size_t Command_TimeSet_Encode(const Command_TimeSet_t *cmd,
-                              uint8_t *buffer, size_t buffer_size)
+static bool encode_time_set(const CommandParam_t *param, uint8_t *buffer,
+                            size_t buffer_size, size_t *out_len)
 {
-    if (!cmd || !buffer)
+    if (!param || !buffer || !out_len)
     {
-        return 0;
+        return false;
     }
+    const Command_TimeSet_t *cmd = &param->time_set;
+
     cmd_writer_t w;
     writer_init(&w, buffer, buffer_size);
     writer_u16(&w, cmd->year);
@@ -418,16 +512,23 @@ size_t Command_TimeSet_Encode(const Command_TimeSet_t *cmd,
     writer_u8(&w, cmd->hour);
     writer_u8(&w, cmd->minute);
     writer_u8(&w, cmd->second);
-    return w.ok ? w.pos : 0;
-}
-
-bool Command_TimeSet_Decode(const uint8_t *buffer, size_t length,
-                            Command_TimeSet_t *cmd)
-{
-    if (!buffer || !cmd || (length != 7U))
+    if (!w.ok)
     {
         return false;
     }
+    *out_len = w.pos;
+    return true;
+}
+
+static bool decode_time_set(const uint8_t *buffer, size_t length,
+                            CommandParam_t *param)
+{
+    if (!buffer || !param || (length != 7U))
+    {
+        return false;
+    }
+    Command_TimeSet_t *cmd = &param->time_set;
+
     cmd_reader_t r;
     reader_init(&r, buffer, length);
     cmd->year = reader_u16(&r);
@@ -437,4 +538,73 @@ bool Command_TimeSet_Decode(const uint8_t *buffer, size_t length,
     cmd->minute = reader_u8(&r);
     cmd->second = reader_u8(&r);
     return r.ok && (r.pos == length);
+}
+
+/* ======================== codec 分派表 ======================== */
+
+typedef struct
+{
+    CommandType_t   type;
+    CommandEncodeFn_t encode;
+    CommandDecodeFn_t decode;
+} CommandCodec_t;
+
+static const CommandCodec_t s_codecs[] =
+{
+    { CMD_CFG_GET,        encode_empty,         decode_empty         },
+    { CMD_CFG_DATA,       encode_cfg_data,      decode_cfg_data      },
+    { CMD_COUNTS_REPORT,  encode_counts_report, decode_counts_report },
+    { CMD_COUNTS_UPDATE,  encode_counts_update, decode_counts_update },
+    { CMD_CLEAR_REQ,      encode_clear,         decode_clear         },
+    { CMD_CLEAR_FORWARD,  encode_clear,         decode_clear         },
+    { CMD_CLEAR_DONE,     encode_clear,         decode_clear         },
+    { CMD_NET_STATUS,     encode_net_status,    decode_net_status    },
+    { CMD_LINK_HEARTBEAT, encode_empty,         decode_empty         },
+    { CMD_LINK_SYN,       encode_empty,         decode_empty         },
+    { CMD_LINK_SYN_ACK,   encode_empty,         decode_empty         },
+    { CMD_LINK_ACK,       encode_empty,         decode_empty         },
+    { CMD_TIME_SET,       encode_time_set,      decode_time_set      },
+};
+
+static const CommandCodec_t *command_find_codec(CommandType_t type)
+{
+    for (size_t i = 0U; i < (sizeof(s_codecs) / sizeof(s_codecs[0])); i++)
+    {
+        if (s_codecs[i].type == type)
+        {
+            return &s_codecs[i];
+        }
+    }
+    return NULL;
+}
+
+bool Command_Encode(CommandType_t type, const CommandParam_t *param,
+                    uint8_t *buffer, size_t buffer_size, size_t *out_len)
+{
+    if (!out_len)
+    {
+        return false;
+    }
+    const CommandCodec_t *codec = command_find_codec(type);
+    if (!codec)
+    {
+        return false;
+    }
+    return codec->encode(param, buffer, buffer_size, out_len);
+}
+
+bool Command_Decode(CommandType_t type, const uint8_t *buffer, size_t length,
+                    CommandParam_t *param)
+{
+    if (!param)
+    {
+        return false;
+    }
+    memset(param, 0, sizeof(*param));
+    const CommandCodec_t *codec = command_find_codec(type);
+    if (!codec)
+    {
+        return false;
+    }
+    return codec->decode(buffer, length, param);
 }
