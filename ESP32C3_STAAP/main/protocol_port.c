@@ -9,7 +9,15 @@
 
 static const char *TAG = "proto";
 
+typedef struct
+{
+    uint8_t type;
+    uint8_t len;
+    uint8_t payload[UART_PROTOCOL_MAX_PAYLOAD_SIZE];
+} Protocol_TxItem_t;
+
 static QueueHandle_t s_uart_queue;
+static QueueHandle_t s_tx_queue;
 static UART_protocol_t s_protocol = {0};
 
 static const Custom_Frame_HT_T s_frame_cfg = {
@@ -174,11 +182,40 @@ static void handle_uart_event(const uart_event_t* event)
     }
 }
 
+static void protocol_tx_drain(void)
+{
+    if (!s_tx_queue)
+    {
+        return;
+    }
+
+    Protocol_TxItem_t item;
+    while (!Uart_Protocol_IsWaitingAck(&s_protocol) &&
+           (xQueuePeek(s_tx_queue, &item, 0) == pdTRUE))
+    {
+        if (!Uart_Protocol_Transmit_Frame(&s_protocol, item.payload,
+                                          item.type, item.len))
+        {
+            break;
+        }
+        (void)xQueueReceive(s_tx_queue, &item, 0);
+    }
+}
+
 bool protocol_port_init(void)
 {
+    s_tx_queue = xQueueCreate(PROTOCOL_TX_QUEUE_CAPACITY, sizeof(Protocol_TxItem_t));
+    if (!s_tx_queue)
+    {
+        ESP_LOGE(TAG, "Failed to create TX queue");
+        return false;
+    }
+
     protocol_uart_init();
     if (!protocol_init())
     {
+        vQueueDelete(s_tx_queue);
+        s_tx_queue = NULL;
         return false;
     }
 
@@ -192,6 +229,8 @@ bool protocol_port_init(void)
 
 void protocol_port_poll(uint32_t timeout_ms)
 {
+    protocol_tx_drain();
+
     /*
      * 默认 100Hz tick 下，pdMS_TO_TICKS(小于10ms) 可能为 0；
      * 必须保证至少阻塞 1 个 tick，否则会饿死 IDLE 任务触发 task_wdt。
@@ -212,9 +251,25 @@ void protocol_port_poll(uint32_t timeout_ms)
         /* 没有串口数据时也要驱动协议循环，用于 ACK 超时重传/解析看门狗 */
         (void)Uart_Protocol_Loop(&s_protocol);
     }
+
+    protocol_tx_drain();
 }
 
 bool protocol_port_send(uint8_t type, const uint8_t* payload, uint8_t len)
 {
-    return Uart_Protocol_Transmit_Frame(&s_protocol, payload, type, len);
+    if (!s_tx_queue || (type == 0xFFU) ||
+        (len > UART_PROTOCOL_MAX_PAYLOAD_SIZE) ||
+        ((payload == NULL) && (len > 0U)))
+    {
+        return false;
+    }
+
+    Protocol_TxItem_t item;
+    item.type = type;
+    item.len = len;
+    if (len > 0U)
+    {
+        memcpy(item.payload, payload, len);
+    }
+    return (xQueueSend(s_tx_queue, &item, 0) == pdTRUE);
 }

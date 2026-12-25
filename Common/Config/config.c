@@ -179,61 +179,65 @@ static uint32_t config_read_u32_be(const uint8_t *p)
 
 /* ======================== 配置校验 ======================== */
 
-static bool config_station_exists(const Station_List_t *stations, Station_ID_t id)
+static bool config_station_sequence_valid(const Station_List_t *stations)
 {
-    if (!stations || (id == STATION_ID_INVALID))
+    if (!stations || !stations->isInited ||
+        (stations->count > STATION_NODE_MAX_COUNT))
     {
         return false;
     }
-    for (size_t i = 0; i < STATION_NODE_MAX_COUNT; i++)
+    if (stations->count == 0U)
     {
-        if (stations->node[i].isValid && (stations->node[i].id == id))
-        {
-            return true;
-        }
+        return (stations->head_index == STATION_NEXT_INDEX_NULL) &&
+               (stations->tail_index == STATION_NEXT_INDEX_NULL);
     }
-    return false;
+
+    Station_Index_t cur = stations->head_index;
+    size_t steps = 0;
+    while ((cur != STATION_NEXT_INDEX_NULL) &&
+           (cur < STATION_NODE_MAX_COUNT) &&
+           (steps < stations->count))
+    {
+        const Station_Node_t *station = &stations->node[cur];
+        if (!station->isValid || (station->id == STATION_ID_INVALID))
+        {
+            return false;
+        }
+        cur = station->next_index;
+        steps++;
+    }
+    if (steps != stations->count)
+    {
+        return false;
+    }
+    if ((stations->tail_index >= STATION_NODE_MAX_COUNT) ||
+        !stations->node[stations->tail_index].isValid)
+    {
+        return false;
+    }
+    return true;
 }
 
-bool Config_Validate(const Station_List_t *stations, const Route_List_t *routes)
+static bool config_route_stations_valid(const Route_Node_t *route)
 {
-    if (!stations || !routes || !stations->isInited || !routes->isInited)
+    if (!route || !route->isValid)
     {
         return false;
     }
-    if ((stations->count > STATION_NODE_MAX_COUNT) ||
+    return config_station_sequence_valid(&route->stations[STATION_DIR_FORWARD]) &&
+           config_station_sequence_valid(&route->stations[STATION_DIR_REVERSE]);
+}
+
+
+bool Config_Validate(const Route_List_t *routes)
+{
+    if (!routes || !routes->isInited ||
         (routes->count > ROUTE_LIST_MAX_COUNT))
     {
         return false;
     }
 
-    /* 校验站点ID唯一且非空 */
-    size_t station_visited = 0;
-    for (size_t i = 0; i < STATION_NODE_MAX_COUNT; i++)
-    {
-        if (!stations->node[i].isValid)
-        {
-            continue;
-        }
-        if (stations->node[i].id == STATION_ID_INVALID)
-        {
-            return false;
-        }
-        for (size_t j = i + 1U; j < STATION_NODE_MAX_COUNT; j++)
-        {
-            if (stations->node[j].isValid && (stations->node[j].id == stations->node[i].id))
-            {
-                return false;
-            }
-        }
-        station_visited++;
-    }
-    if (station_visited != stations->count)
-    {
-        return false;
-    }
-
-    /* 校验路线ID唯一、路径站点存在且不重复 */
+    /* 校验路线ID唯一、路线链表完整、每条路线内部站点序列有效 */
     size_t route_visited = 0;
     for (size_t i = 0; i < ROUTE_LIST_MAX_COUNT; i++)
     {
@@ -253,34 +257,7 @@ bool Config_Validate(const Station_List_t *stations, const Route_List_t *routes)
                 return false;
             }
         }
-        if (route->path.count > ROUTE_PATH_MAX_STATIONS)
-        {
-            return false;
-        }
-
-        uint8_t cur = route->path.head_index;
-        size_t steps = 0;
-        Station_ID_t seen[ROUTE_PATH_MAX_STATIONS];
-        while ((cur != ROUTE_PATH_INDEX_NULL) &&
-               (cur < ROUTE_PATH_MAX_STATIONS) &&
-               (steps < route->path.count))
-        {
-            const Route_Path_Node_t *pn = &route->path.node[cur];
-            if (!pn->isValid || !config_station_exists(stations, pn->station_id))
-            {
-                return false;
-            }
-            for (size_t k = 0; k < steps; k++)
-            {
-                if (seen[k] == pn->station_id)
-                {
-                    return false;
-                }
-            }
-            seen[steps++] = pn->station_id;
-            cur = pn->next_index;
-        }
-        if (steps != route->path.count)
+        if (!config_route_stations_valid(route))
         {
             return false;
         }
@@ -290,37 +267,115 @@ bool Config_Validate(const Station_List_t *stations, const Route_List_t *routes)
     {
         return false;
     }
+
+    /* 校验路线链表从 head 出发能够遍历完整 */
+    uint8_t cur = routes->head_index;
+    size_t steps = 0;
+    while ((cur != ROUTE_INDEX_NULL) &&
+           (cur < ROUTE_LIST_MAX_COUNT) &&
+           (steps < routes->count))
+    {
+        if (!routes->node[cur].isValid)
+        {
+            return false;
+        }
+        cur = routes->node[cur].next_index;
+        steps++;
+    }
+    if (steps != routes->count)
+    {
+        return false;
+    }
+    return true;
+}
+
+bool Config_BuildStationView(const Route_List_t *routes,
+                             Station_ID_t station_id,
+                             uint32_t config_version,
+                             Command_CfgData_t *out)
+{
+    if (!out)
+    {
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+
+    if (!routes || !routes->isInited ||
+        (station_id == STATION_ID_INVALID) ||
+        !Config_Validate(routes))
+    {
+        return false;
+    }
+
+    out->config_version = config_version;
+    out->role = CMD_NODE_ROLE_STATION;
+    out->route_count = 0U;
+
+    uint8_t route_index = routes->head_index;
+    size_t steps = 0;
+    while ((route_index != ROUTE_INDEX_NULL) &&
+           (route_index < ROUTE_LIST_MAX_COUNT) &&
+           (steps < routes->count))
+    {
+        const Route_Node_t *route = &routes->node[route_index];
+        if (!route->isValid)
+        {
+            memset(out, 0, sizeof(*out));
+            return false;
+        }
+
+        if (Route_HasStation(route, station_id))
+        {
+            if (out->route_count >= CMD_MAX_ROUTES)
+            {
+                memset(out, 0, sizeof(*out));
+                return false;
+            }
+            Command_CfgRoute_t *dst = &out->routes[out->route_count];
+            dst->route_id = route->id;
+            strncpy(dst->name, route->name, sizeof(dst->name) - 1U);
+            dst->name[sizeof(dst->name) - 1U] = '\0';
+            out->route_count++;
+        }
+
+        route_index = route->next_index;
+        steps++;
+    }
+
+    if (steps != routes->count)
+    {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
     return true;
 }
 
 /* ======================== 序列化 ======================== */
 
-#define WRITE_U16(name, tag)               \
-    do {                                   \
-        writer_put_u16(&w, station->name); \
+#define WRITE_STATION_U16(name, tag)             \
+    do {                                         \
+        writer_put_u16(&w, station->name);       \
     } while (0);
-#define WRITE_STR(name, max_len, tag)               \
-    do {                                            \
-        writer_put_str(&w, station->name, max_len); \
+#define WRITE_STATION_STR(name, max_len, tag)             \
+    do {                                                  \
+        writer_put_str(&w, station->name, max_len);       \
     } while (0);
 
-#define ROUTE_WRITE_U16(name, tag)         \
-    do {                                   \
-        writer_put_u16(&w, route->name);   \
+#define WRITE_ROUTE_U16(name, tag)           \
+    do {                                     \
+        writer_put_u16(&w, route->name);     \
     } while (0);
-#define ROUTE_WRITE_STR(name, max_len, tag)       \
+#define WRITE_ROUTE_STR(name, max_len, tag)       \
     do {                                          \
         writer_put_str(&w, route->name, max_len); \
     } while (0);
 
-size_t Config_Serialize(const Station_List_t *stations,
-                        const Route_List_t *routes,
+size_t Config_Serialize(const Route_List_t *routes,
                         uint32_t config_version,
                         uint8_t *buffer,
                         size_t buffer_size)
 {
-    if (!buffer || (buffer_size == 0U) ||
-        !Config_Validate(stations, routes))
+    if (!buffer || (buffer_size == 0U) || !Config_Validate(routes))
     {
         return 0;
     }
@@ -331,28 +386,6 @@ size_t Config_Serialize(const Station_List_t *stations,
     writer_put_u16(&w, CONFIG_MAGIC);
     writer_put_u8(&w, CONFIG_FORMAT_VERSION);
     writer_put_u32(&w, config_version);
-    writer_put_u8(&w, (uint8_t)stations->count);
-
-    uint8_t station_index = stations->head_index;
-    size_t station_steps = 0;
-    while ((station_index != STATION_NEXT_INDEX_NULL) &&
-           (station_index < STATION_NODE_MAX_COUNT) &&
-           (station_steps < stations->count))
-    {
-        const Station_Node_t *station = &stations->node[station_index];
-        if (!station->isValid)
-        {
-            return 0;
-        }
-        STATION_CONFIG_FIELDS(WRITE_U16, WRITE_STR)
-        station_index = station->next_index;
-        station_steps++;
-    }
-    if (station_steps != stations->count)
-    {
-        return 0;
-    }
-
     writer_put_u8(&w, (uint8_t)routes->count);
 
     uint8_t route_index = routes->head_index;
@@ -366,27 +399,31 @@ size_t Config_Serialize(const Station_List_t *stations,
         {
             return 0;
         }
-        ROUTE_CONFIG_FIELDS(ROUTE_WRITE_U16, ROUTE_WRITE_STR)
-        writer_put_u8(&w, (uint8_t)route->path.count);
-
-        uint8_t path_index = route->path.head_index;
-        size_t path_steps = 0;
-        while ((path_index != ROUTE_PATH_INDEX_NULL) &&
-               (path_index < ROUTE_PATH_MAX_STATIONS) &&
-               (path_steps < route->path.count))
+        ROUTE_CONFIG_FIELDS(WRITE_ROUTE_U16, WRITE_ROUTE_STR)
+        for (uint8_t d = 0U; d < 2U; d++)
         {
-            const Route_Path_Node_t *pn = &route->path.node[path_index];
-            if (!pn->isValid)
+            const Station_List_t *stations = &route->stations[d];
+            writer_put_u8(&w, (uint8_t)stations->count);
+
+            uint8_t station_index = stations->head_index;
+            size_t station_steps = 0;
+            while ((station_index != STATION_NEXT_INDEX_NULL) &&
+                   (station_index < STATION_NODE_MAX_COUNT) &&
+                   (station_steps < stations->count))
+            {
+                const Station_Node_t *station = &stations->node[station_index];
+                if (!station->isValid)
+                {
+                    return 0;
+                }
+                STATION_CONFIG_FIELDS(WRITE_STATION_U16, WRITE_STATION_STR)
+                station_index = station->next_index;
+                station_steps++;
+            }
+            if (station_steps != stations->count)
             {
                 return 0;
             }
-            writer_put_u16(&w, pn->station_id);
-            path_index = pn->next_index;
-            path_steps++;
-        }
-        if (path_steps != route->path.count)
-        {
-            return 0;
         }
         route_index = route->next_index;
         route_steps++;
@@ -410,50 +447,48 @@ size_t Config_Serialize(const Station_List_t *stations,
     return w.pos;
 }
 
-#undef WRITE_U16
-#undef WRITE_STR
-#undef ROUTE_WRITE_U16
-#undef ROUTE_WRITE_STR
+#undef WRITE_STATION_U16
+#undef WRITE_STATION_STR
+#undef WRITE_ROUTE_U16
+#undef WRITE_ROUTE_STR
 
 /* ======================== 反序列化 ======================== */
 
-#define READ_U16(name, tag)               \
-    do {                                  \
-        station.name = reader_get_u16(r); \
-    } while (0);
-#define READ_STR(name, max_len, tag)              \
+#define READ_STATION_U16(name, tag)               \
     do {                                          \
-        reader_get_str(r, station.name, max_len); \
+        station.name = reader_get_u16(r);         \
+    } while (0);
+#define READ_STATION_STR(name, max_len, tag)              \
+    do {                                                  \
+        reader_get_str(r, station.name, max_len);         \
     } while (0);
 
-#define ROUTE_READ_U16(name, tag)              \
-    do {                                       \
-        route_node.name = reader_get_u16(r);   \
+#define ROUTE_READ_U16(name, tag)             \
+    do {                                      \
+        route_id = reader_get_u16(r);         \
     } while (0);
-#define ROUTE_READ_STR(name, max_len, tag)           \
-    do {                                             \
-        reader_get_str(r, route_node.name, max_len); \
+#define ROUTE_READ_STR(name, max_len, tag)             \
+    do {                                               \
+        reader_get_str(r, route_name, max_len);        \
     } while (0);
 
 bool Config_Deserialize(const uint8_t *buffer,
                         size_t length,
-                        Station_List_t *stations,
                         Route_List_t *routes,
                         uint32_t *out_version)
 {
-    if (!stations || !routes)
+    if (!routes)
     {
         return false;
     }
 
-    Station_List_Init(stations);
     Route_List_Init(routes);
     if (out_version)
     {
         *out_version = 0;
     }
 
-    if (!buffer || (length < 13U) ||
+    if (!buffer || (length < 12U) ||
         (length > CONFIG_SERIALIZED_MAX_SIZE))
     {
         return false;
@@ -484,23 +519,6 @@ bool Config_Deserialize(const uint8_t *buffer,
         *out_version = config_version;
     }
 
-    const uint8_t station_count = reader_get_u8(r);
-    if (!r->ok || (station_count > STATION_NODE_MAX_COUNT))
-    {
-        goto fail;
-    }
-
-    for (uint8_t i = 0; i < station_count; i++)
-    {
-        Station_Node_t station;
-        memset(&station, 0, sizeof(station));
-        STATION_CONFIG_FIELDS(READ_U16, READ_STR)
-        if (!r->ok || !Station_List_Add(stations, station))
-        {
-            goto fail;
-        }
-    }
-
     const uint8_t route_count = reader_get_u8(r);
     if (!r->ok || (route_count > ROUTE_LIST_MAX_COUNT))
     {
@@ -509,43 +527,48 @@ bool Config_Deserialize(const uint8_t *buffer,
 
     for (uint8_t i = 0; i < route_count; i++)
     {
-        Route_Node_t route_node;
-        memset(&route_node, 0, sizeof(route_node));
+        Route_ID_t route_id = ROUTE_ID_INVALID;
+        char route_name[ROUTE_NAME_MAX_LEN];
+        memset(route_name, 0, sizeof(route_name));
+
         ROUTE_CONFIG_FIELDS(ROUTE_READ_U16, ROUTE_READ_STR)
 
-        const uint8_t path_count = reader_get_u8(r);
-        if (!r->ok || (path_count > ROUTE_PATH_MAX_STATIONS))
-        {
-            goto fail;
-        }
-        if (!Route_List_Add(routes, route_node))
-        {
-            goto fail;
-        }
-
-        Route_Node_t *route = Route_List_Find(routes, route_node.id);
+        Route_Node_t *route = Route_List_Add(routes, route_id, route_name);
         if (!route)
         {
             goto fail;
         }
-        for (uint8_t j = 0; j < path_count; j++)
+
+        for (uint8_t d = 0U; d < 2U; d++)
         {
-            const Station_ID_t station_id = reader_get_u16(r);
-            if (!r->ok || !Route_Path_Append(route, station_id))
+            const Station_Direction_t direction = (Station_Direction_t)d;
+            const uint8_t station_count = reader_get_u8(r);
+            if (!r->ok || (station_count > STATION_NODE_MAX_COUNT))
             {
                 goto fail;
+            }
+
+            for (uint8_t j = 0; j < station_count; j++)
+            {
+                Station_Node_t station;
+                memset(&station, 0, sizeof(station));
+                STATION_CONFIG_FIELDS(READ_STATION_U16, READ_STATION_STR)
+                if (!r->ok ||
+                    !Route_Station_Append(route, direction, &station))
+                {
+                    goto fail;
+                }
             }
         }
     }
 
-    if (!r->ok || (r->pos != payload_length) || !Config_Validate(stations, routes))
+    if (!r->ok || (r->pos != payload_length) || !Config_Validate(routes))
     {
         goto fail;
     }
     return true;
 
 fail:
-    Station_List_Init(stations);
     Route_List_Init(routes);
     if (out_version)
     {
@@ -554,7 +577,7 @@ fail:
     return false;
 }
 
-#undef READ_U16
-#undef READ_STR
+#undef READ_STATION_U16
+#undef READ_STATION_STR
 #undef ROUTE_READ_U16
 #undef ROUTE_READ_STR

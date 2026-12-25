@@ -30,6 +30,7 @@
 #include "Log.h"
 #include "Command_define.h"
 #include "app_runtime.h"
+#include "app_commands.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -102,8 +103,8 @@ int main(void)
     Error_Handler();
   }
 
+  AppCommands_Init();
   LOG_INFO("STM32 init done, protocol on USART2, log on USART1");
-  AppProtocol_Send(CMD_CFG_GET, NULL, 0);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -111,6 +112,7 @@ int main(void)
   uint32_t last_blink_tick = HAL_GetTick();
   while (1)
   {
+    AppCommands_Poll();
     AppProtocol_Poll();
 
     const uint32_t now = HAL_GetTick();

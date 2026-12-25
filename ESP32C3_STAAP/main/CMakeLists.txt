@@ -5,20 +5,26 @@ idf_component_register(
         "protocol_port.c"
         "app_commands.c"
         "config_store.c"
+        "app_nvs.c"
         "../../Lib/Log/Log.c"
         "../../Lib/Protocol/protocol.c"
         "../../Lib/Protocol/crc32.c"
         "../../Common/Command/Command_type.c"
+        "../../Common/Config/config.c"
+        "../../Common/Route/Route_type.c"
+        "../../Common/Station/Station_type.c"
     INCLUDE_DIRS
         "."
         "../../Lib/Log"
         "../../Lib/StaticQueue"
         "../../Lib/Protocol"
         "../../Common/Command"
+        "../../Common/Config"
         "../../Common/Station"
         "../../Common/Route"
     PRIV_REQUIRES
         spi_flash
         esp_driver_gpio
         esp_driver_uart
+        nvs_flash
 )

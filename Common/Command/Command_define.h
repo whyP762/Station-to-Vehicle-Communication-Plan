@@ -18,6 +18,9 @@
     X(CLEAR_DONE,     0x14)        \
     X(NET_STATUS,     0x20)        \
     X(LINK_HEARTBEAT, 0x21)        \
+    X(LINK_SYN,       0x22)        \
+    X(LINK_SYN_ACK,   0x23)        \
+    X(LINK_ACK,       0x24)        \
     X(TIME_SET,       0x30)        \
     X(TIME_REPORT,    0x31)        \
     X(SYSTEM_STATUS,  0x32)
@@ -32,6 +35,11 @@ typedef enum
 #undef COMMAND_ENUM_ENTRY
 
 #define CMD_MAX_ROUTES             8U
+
+/* 节点角色（CFG_DATA 等命令用于区分站点端/车辆端） */
+#define CMD_NODE_ROLE_UNKNOWN      0U
+#define CMD_NODE_ROLE_STATION      1U
+#define CMD_NODE_ROLE_VEHICLE      2U
 
 /* NET_STATUS.state */
 #define CMD_NET_STATE_DISCONNECTED 0U
