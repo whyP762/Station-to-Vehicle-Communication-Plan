@@ -10,6 +10,9 @@
 #include "config_store.h"
 #include "app_commands.h"
 #include "app_wifi.h"
+#include "app_udp.h"
+#include "app_bridge.h"
+#include "app_mdns.h"
 #include "app_http.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -30,8 +33,17 @@ void app_main(void)
     {
         ESP_LOGE(TAG, "app_wifi_init failed");
     }
+    if (!app_udp_init())
+    {
+        ESP_LOGE(TAG, "app_udp_init failed");
+    }
 
     app_http_init();
+
+    if (!app_mdns_init())
+    {
+        ESP_LOGE(TAG, "app_mdns_init failed");
+    }
 
     if (!protocol_port_init())
     {
@@ -49,6 +61,11 @@ void app_main(void)
     while (1)
     {
         protocol_port_poll(PROTOCOL_POLL_INTERVAL_MS);
+        app_udp_poll();
+        app_bridge_poll();
+        app_http_poll();
+        app_wifi_poll();
+        app_wifi_scan_start();
 
         TickType_t now = xTaskGetTickCount();
         if ((now - last_blink_tick) >= pdMS_TO_TICKS(LED_BLINK_INTERVAL_MS))

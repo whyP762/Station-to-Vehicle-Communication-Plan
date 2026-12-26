@@ -22,6 +22,7 @@ static bool s_link_established = false;
 static Command_CountItem_t s_station_counts[CMD_MAX_ROUTES];
 static uint8_t s_station_counts_count = 0U;
 static uint8_t s_station_counts_dir = 0U;
+static volatile bool s_station_counts_changed = false;
 
 /* ======================== 人数缓存 ======================== */
 
@@ -63,6 +64,7 @@ static bool app_counts_apply_report(const Command_CountsReport_t *report)
            sizeof(report->items[0]) * report->count);
     s_station_counts_count = report->count;
     s_station_counts_dir = report->dir;
+    s_station_counts_changed = true;
     return true;
 }
 
@@ -73,6 +75,7 @@ static bool app_counts_clear_route(Route_ID_t route_id)
         if (s_station_counts[i].route_id == route_id)
         {
             s_station_counts[i].waiting = 0U;
+            s_station_counts_changed = true;
             return true;
         }
     }
@@ -256,6 +259,13 @@ bool AppCommands_GetStationCounts(Command_CountsReport_t *out)
     memcpy(out->items, s_station_counts,
            sizeof(s_station_counts[0]) * s_station_counts_count);
     return true;
+}
+
+bool AppCommands_TakeStationCountsChanged(void)
+{
+    const bool changed = s_station_counts_changed;
+    s_station_counts_changed = false;
+    return changed;
 }
 
 void AppCommands_OnFrame(uint8_t frame_type, uint8_t frame_seq,

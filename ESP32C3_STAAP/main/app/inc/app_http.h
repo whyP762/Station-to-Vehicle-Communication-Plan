@@ -17,4 +17,7 @@
 
 void app_http_init(void);
 
+/* 主循环调用：处理 /debug 保存后的延迟复位 */
+void app_http_poll(void);
+
 #endif // !__APP_HTTP_H__

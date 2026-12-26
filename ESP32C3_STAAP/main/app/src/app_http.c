@@ -2,6 +2,7 @@
 #include "app_commands.h"
 #include "app_config.h"
 #include "app_html.h"
+#include "app_mdns.h"
 #include "config_store.h"
 #include "cJSON.h"
 #include "esp_flash.h"
@@ -9,6 +10,8 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 #include "nvs.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,10 +19,12 @@
 static httpd_handle_t s_server = NULL;
 static const char *TAG = "app_http";
 static char s_status_json[8192];
-static char s_debug_info_json[1024];
+static char s_debug_info_json[1280];
 static char s_debug_buf[12288];
 static Config_Station_t s_station_scratch;
 static Route_Node_t s_vehicle_scratch;
+static volatile bool s_restart_pending = false;
+static volatile TickType_t s_restart_at = 0U;
 
 typedef struct
 {
@@ -131,6 +136,15 @@ static const char *role_to_name(Config_Role_t role)
     default:
         return "未配置";
     }
+}
+
+static void jw_ap_config(json_writer_t *w, const Config_Ap_t *ap)
+{
+    jw_puts(w, "{\"ssid\":");
+    jw_string(w, ap->ssid);
+    jw_puts(w, ",\"password\":");
+    jw_string(w, ap->password);
+    jw_printf(w, ",\"channel\":%u}", (unsigned)ap->channel);
 }
 
 static esp_err_t index_get_handler(httpd_req_t *req)
@@ -322,6 +336,34 @@ static esp_err_t debug_info_handler(httpd_req_t *req)
     const bool cfg_ok = ConfigStore_GetCfgData(&cfg);
     const uint16_t node_id = ConfigStore_GetNodeId();
 
+    const char *ap_ssid = APP_WIFI_AP_SSID;
+    uint8_t ap_channel = (uint8_t)APP_WIFI_AP_CHANNEL;
+    const char *ap_ip = "192.168.4.1";
+    Config_Station_t station_info;
+    Config_Ap_t vehicle_ap;
+    if ((role == CONFIG_ROLE_STATION) &&
+        ConfigStore_GetStationConfig(&station_info) &&
+        (station_info.ap.ssid[0] != '\0'))
+    {
+        ap_ssid = station_info.ap.ssid;
+        ap_channel = station_info.ap.channel;
+    }
+    else if (role == CONFIG_ROLE_VEHICLE)
+    {
+        ap_ip = "192.168.5.1";
+        if (ConfigStore_GetVehicleAp(&vehicle_ap) &&
+            (vehicle_ap.ssid[0] != '\0'))
+        {
+            ap_ssid = vehicle_ap.ssid;
+            ap_channel = vehicle_ap.channel;
+        }
+        else
+        {
+            ap_ssid = APP_WIFI_VEHICLE_AP_SSID;
+            ap_channel = (uint8_t)APP_WIFI_VEHICLE_AP_CHANNEL;
+        }
+    }
+
     uint32_t active_blob_size = 0U;
     const char *active_blob_type = "none";
     if (role == CONFIG_ROLE_STATION)
@@ -359,9 +401,13 @@ static esp_err_t debug_info_handler(httpd_req_t *req)
               (unsigned)node_id,
               (unsigned long)(cfg_ok ? cfg.config_version : 0UL));
     jw_puts(&w, ",\"ap_ssid\":");
-    jw_string(&w, APP_WIFI_AP_SSID);
-    jw_printf(&w, ",\"ap_ip\":\"192.168.4.1\",\"ap_channel\":%u",
-              (unsigned)APP_WIFI_AP_CHANNEL);
+    jw_string(&w, ap_ssid);
+    jw_printf(&w, ",\"ap_ip\":\"%s\",\"ap_channel\":%u",
+              ap_ip, (unsigned)ap_channel);
+    jw_puts(&w, ",\"mdns_host\":");
+    jw_string(&w, app_mdns_get_hostname());
+    jw_puts(&w, ",\"mdns_url\":");
+    jw_string(&w, app_mdns_get_url());
     jw_printf(&w,
               ",\"flash_total\":%lu,\"app_partition_size\":%lu,\"nvs_partition_size\":%lu",
               (unsigned long)flash_size,
@@ -479,8 +525,10 @@ static esp_err_t debug_config_handler(httpd_req_t *req)
             return httpd_resp_send_500(req);
         }
 
-        jw_printf(&w, "{\"role\":\"station\",\"node_id\":%u,\"config_version\":%lu,\"routes\":[",
+        jw_printf(&w, "{\"role\":\"station\",\"node_id\":%u,\"config_version\":%lu,\"ap\":",
                   (unsigned)node_id, (unsigned long)config_version);
+        jw_ap_config(&w, &s_station_scratch.ap);
+        jw_puts(&w, ",\"routes\":[");
         for (uint8_t i = 0U; i < s_station_scratch.route_count; i++)
         {
             if (i > 0U)
@@ -501,8 +549,21 @@ static esp_err_t debug_config_handler(httpd_req_t *req)
             return httpd_resp_send_500(req);
         }
 
-        jw_printf(&w, "{\"role\":\"vehicle\",\"node_id\":%u,\"config_version\":%lu,\"route\":{\"route_id\":%u,\"name\":",
-                  (unsigned)node_id, (unsigned long)config_version,
+        Config_Ap_t vehicle_ap;
+        if (!ConfigStore_GetVehicleAp(&vehicle_ap))
+        {
+            memset(&vehicle_ap, 0, sizeof(vehicle_ap));
+            strncpy(vehicle_ap.ssid, APP_WIFI_VEHICLE_AP_SSID,
+                    sizeof(vehicle_ap.ssid) - 1U);
+            strncpy(vehicle_ap.password, APP_WIFI_VEHICLE_AP_PASSWORD,
+                    sizeof(vehicle_ap.password) - 1U);
+            vehicle_ap.channel = (uint8_t)APP_WIFI_VEHICLE_AP_CHANNEL;
+        }
+
+        jw_printf(&w, "{\"role\":\"vehicle\",\"node_id\":%u,\"config_version\":%lu,\"ap\":",
+                  (unsigned)node_id, (unsigned long)config_version);
+        jw_ap_config(&w, &vehicle_ap);
+        jw_printf(&w, ",\"route\":{\"route_id\":%u,\"name\":",
                   (unsigned)s_vehicle_scratch.id);
         jw_string(&w, s_vehicle_scratch.name);
         jw_puts(&w, ",\"forward\":");
@@ -517,8 +578,18 @@ static esp_err_t debug_config_handler(httpd_req_t *req)
     }
     else
     {
-        jw_printf(&w, "{\"role\":\"unknown\",\"node_id\":%u,\"config_version\":%lu,\"routes\":[]}",
+        Config_Ap_t default_ap;
+        memset(&default_ap, 0, sizeof(default_ap));
+        strncpy(default_ap.ssid, APP_WIFI_AP_SSID,
+                sizeof(default_ap.ssid) - 1U);
+        strncpy(default_ap.password, APP_WIFI_AP_PASSWORD,
+                sizeof(default_ap.password) - 1U);
+        default_ap.channel = (uint8_t)APP_WIFI_AP_CHANNEL;
+
+        jw_printf(&w, "{\"role\":\"unknown\",\"node_id\":%u,\"config_version\":%lu,\"ap\":",
                   (unsigned)node_id, (unsigned long)config_version);
+        jw_ap_config(&w, &default_ap);
+        jw_puts(&w, ",\"routes\":[]}");
     }
 
     if (w.overflow)
@@ -617,9 +688,36 @@ static bool json_get_role(const cJSON *root, Config_Role_t *out)
     return false;
 }
 
+static bool build_ap_config(const cJSON *root, Config_Ap_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    const cJSON *ap = cJSON_GetObjectItemCaseSensitive(root, "ap");
+    if (!cJSON_IsObject(ap))
+    {
+        return false;
+    }
+    uint16_t ap_channel = 0U;
+    if (!json_get_string_optional(ap, "ssid", out->ssid,
+                                  sizeof(out->ssid)) ||
+        !json_get_string_optional(ap, "password", out->password,
+                                  sizeof(out->password)) ||
+        !json_get_u16(ap, "channel", &ap_channel) ||
+        (ap_channel > 255U))
+    {
+        return false;
+    }
+    out->channel = (uint8_t)ap_channel;
+    return true;
+}
+
 static bool build_station_config(const cJSON *root, Config_Station_t *out)
 {
     memset(out, 0, sizeof(*out));
+    if (!build_ap_config(root, &out->ap))
+    {
+        return false;
+    }
+
     const cJSON *routes = cJSON_GetObjectItemCaseSensitive(root, "routes");
     if (!cJSON_IsArray(routes))
     {
@@ -823,7 +921,7 @@ static esp_err_t debug_post_handler(httpd_req_t *req)
     {
         if (!build_station_config(root, &s_station_scratch))
         {
-            error = "invalid station routes";
+            error = "invalid station config";
         }
         else
         {
@@ -833,13 +931,16 @@ static esp_err_t debug_post_handler(httpd_req_t *req)
     }
     else if (role == CONFIG_ROLE_VEHICLE)
     {
-        if (!build_vehicle_config(root, &s_vehicle_scratch))
+        Config_Ap_t vehicle_ap;
+        if (!build_vehicle_config(root, &s_vehicle_scratch) ||
+            !build_ap_config(root, &vehicle_ap))
         {
-            error = "invalid vehicle route";
+            error = "invalid vehicle config";
         }
         else
         {
             saved = ConfigStore_UpdateVehicle(&s_vehicle_scratch,
+                                              &vehicle_ap,
                                               node_id, &new_version);
         }
     }
@@ -863,12 +964,35 @@ static esp_err_t debug_post_handler(httpd_req_t *req)
                                   "{\"ok\":false,\"error\":\"nvs save failed\"}");
     }
 
-    char body[128];
+    /* 先把响应发出去，主循环在倒计时结束后再复位 */
+    s_restart_at = xTaskGetTickCount() +
+                   pdMS_TO_TICKS(APP_HTTP_RESTART_DELAY_MS);
+    s_restart_pending = true;
+
+    char body[160];
     snprintf(body, sizeof(body),
-             "{\"ok\":true,\"role\":%u,\"node_id\":%u,\"config_version\":%lu}",
+             "{\"ok\":true,\"role\":%u,\"node_id\":%u,"
+             "\"config_version\":%lu,\"restart_in_ms\":%lu}",
              (unsigned)role, (unsigned)node_id,
-             (unsigned long)new_version);
+             (unsigned long)new_version,
+             (unsigned long)APP_HTTP_RESTART_DELAY_MS);
     return send_json_response(req, NULL, body);
+}
+
+void app_http_poll(void)
+{
+    if (!s_restart_pending)
+    {
+        return;
+    }
+    const TickType_t now = xTaskGetTickCount();
+    if ((TickType_t)(now - s_restart_at) >= 0x80000000U)
+    {
+        return;
+    }
+    s_restart_pending = false;
+    ESP_LOGI(TAG, "Restarting to apply new NVS config");
+    esp_restart();
 }
 
 #define APP_HTTP_URI_ENTRY(path, http_method, fn) \
