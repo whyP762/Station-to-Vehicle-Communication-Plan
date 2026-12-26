@@ -9,6 +9,8 @@
 #include "protocol_port.h"
 #include "config_store.h"
 #include "app_commands.h"
+#include "app_wifi.h"
+#include "app_http.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -23,6 +25,13 @@ void app_main(void)
     test_nvs_role();
 #endif
     ConfigStore_Init();
+
+    if (!app_wifi_init())
+    {
+        ESP_LOGE(TAG, "app_wifi_init failed");
+    }
+
+    app_http_init();
 
     if (!protocol_port_init())
     {

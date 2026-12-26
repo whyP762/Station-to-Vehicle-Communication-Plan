@@ -6,6 +6,9 @@ idf_component_register(
         "app_commands.c"
         "config_store.c"
         "app_nvs.c"
+        "app/src/app_wifi.c"
+        "app/src/app_http.c"
+        "app/src/app_html.c"
         "../../Lib/Log/Log.c"
         "../../Lib/Protocol/protocol.c"
         "../../Lib/Protocol/crc32.c"
@@ -15,6 +18,7 @@ idf_component_register(
         "../../Common/Station/Station_type.c"
     INCLUDE_DIRS
         "."
+        "app/inc"
         "../../Lib/Log"
         "../../Lib/StaticQueue"
         "../../Lib/Protocol"
@@ -27,4 +31,9 @@ idf_component_register(
         esp_driver_gpio
         esp_driver_uart
         nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_server
+        esp_partition
 )

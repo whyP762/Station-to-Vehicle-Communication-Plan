@@ -1,4 +1,6 @@
 #include "config_store.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include <string.h>
 
 /* 临时测试用本站ID，后续由 NVS role/node_id 决定 */
@@ -11,6 +13,21 @@
 /* ConfigStore 保存本端运行态；Command_CfgData_t 只在对外转换时临时生成 */
 static ConfigStore_t s_store;
 static bool s_inited = false;
+static SemaphoreHandle_t s_lock = NULL;
+
+static bool config_store_lock(void)
+{
+    return (s_lock != NULL) &&
+           (xSemaphoreTake(s_lock, portMAX_DELAY) == pdTRUE);
+}
+
+static void config_store_unlock(void)
+{
+    if (s_lock != NULL)
+    {
+        (void)xSemaphoreGive(s_lock);
+    }
+}
 
 static void config_store_init_baseinfo(ConfigBaseinfo_t *baseinfo)
 {
@@ -181,6 +198,16 @@ void ConfigStore_Init(void)
     s_inited = false;
     memset(&s_store, 0, sizeof(s_store));
 
+    if (s_lock == NULL)
+    {
+        s_lock = xSemaphoreCreateMutex();
+        if (s_lock == NULL)
+        {
+            ESP_LOGE("config_store", "Failed to create config lock");
+            return;
+        }
+    }
+
     if (!app_nvs_init())
     {
         ESP_LOGE("config_store", "Failed to initialize NVS");
@@ -282,44 +309,108 @@ void ConfigStore_Init(void)
 
 bool ConfigStore_IsReady(void)
 {
-    return s_inited;
+    if (!config_store_lock())
+    {
+        return false;
+    }
+    const bool ready = s_inited;
+    config_store_unlock();
+    return ready;
 }
 
 Config_Role_t ConfigStore_GetRole(void)
 {
-    if (!s_inited)
+    if (!config_store_lock())
     {
         return CONFIG_ROLE_UNKNOWN;
     }
-    return s_store.baseinfo.role;
+    const Config_Role_t role = s_inited ? s_store.baseinfo.role
+                                        : CONFIG_ROLE_UNKNOWN;
+    config_store_unlock();
+    return role;
 }
 
 bool ConfigStore_HasStationRoute(Route_ID_t route_id)
 {
+    if (!config_store_lock())
+    {
+        return false;
+    }
     if (!s_inited || (s_store.baseinfo.role != CONFIG_ROLE_STATION))
     {
+        config_store_unlock();
         return false;
     }
 
     const Config_Station_t *station = &s_store.local.station;
-    if (station->route_count > CMD_MAX_ROUTES)
+    bool found = false;
+    if (station->route_count <= CMD_MAX_ROUTES)
+    {
+        for (uint8_t i = 0U; i < station->route_count; i++)
+        {
+            if (station->routes[i].route_id == route_id)
+            {
+                found = true;
+                break;
+            }
+        }
+    }
+    config_store_unlock();
+    return found;
+}
+
+uint16_t ConfigStore_GetNodeId(void)
+{
+    if (!config_store_lock())
+    {
+        return 0U;
+    }
+    const uint16_t node_id = s_inited ? s_store.baseinfo.node_id : 0U;
+    config_store_unlock();
+    return node_id;
+}
+
+bool ConfigStore_GetStationConfig(Config_Station_t *out)
+{
+    if (!out || !config_store_lock())
     {
         return false;
     }
-    for (uint8_t i = 0U; i < station->route_count; i++)
+    if (!s_inited || (s_store.baseinfo.role != CONFIG_ROLE_STATION))
     {
-        if (station->routes[i].route_id == route_id)
-        {
-            return true;
-        }
+        config_store_unlock();
+        return false;
     }
-    return false;
+    memcpy(out, &s_store.local.station, sizeof(*out));
+    config_store_unlock();
+    return true;
+}
+
+bool ConfigStore_GetVehicleConfig(Route_Node_t *out)
+{
+    if (!out || !config_store_lock())
+    {
+        return false;
+    }
+    if (!s_inited || (s_store.baseinfo.role != CONFIG_ROLE_VEHICLE))
+    {
+        config_store_unlock();
+        return false;
+    }
+    memcpy(out, &s_store.local.vehicle, sizeof(*out));
+    config_store_unlock();
+    return true;
 }
 
 bool ConfigStore_GetCfgData(Command_CfgData_t *out)
 {
-    if (!out || !s_inited)
+    if (!out || !config_store_lock())
     {
+        return false;
+    }
+    if (!s_inited)
+    {
+        config_store_unlock();
         return false;
     }
 
@@ -332,6 +423,7 @@ bool ConfigStore_GetCfgData(Command_CfgData_t *out)
         out->role = CMD_NODE_ROLE_UNKNOWN;
         out->route_count = 0U;
         memset(out->routes, 0, sizeof(out->routes));
+        config_store_unlock();
         return true;
     }
 
@@ -340,6 +432,7 @@ bool ConfigStore_GetCfgData(Command_CfgData_t *out)
         const Route_Node_t *route = &s_store.local.vehicle;
         if (!route->isValid || (route->id == ROUTE_ID_INVALID))
         {
+            config_store_unlock();
             return false;
         }
 
@@ -351,17 +444,20 @@ bool ConfigStore_GetCfgData(Command_CfgData_t *out)
         strncpy(out->routes[0].name, route->name,
                 sizeof(out->routes[0].name) - 1U);
         out->routes[0].name[sizeof(out->routes[0].name) - 1U] = '\0';
+        config_store_unlock();
         return true;
     }
 
     if (s_store.baseinfo.role != CONFIG_ROLE_STATION)
     {
+        config_store_unlock();
         return false;
     }
 
     const uint8_t route_count = s_store.local.station.route_count;
     if (route_count > CMD_MAX_ROUTES)
     {
+        config_store_unlock();
         return false;
     }
 
@@ -370,5 +466,134 @@ bool ConfigStore_GetCfgData(Command_CfgData_t *out)
     out->route_count = route_count;
     memcpy(out->routes, s_store.local.station.routes,
            sizeof(out->routes[0]) * route_count);
+    config_store_unlock();
+    return true;
+}
+
+static bool config_store_station_config_valid(const Config_Station_t *station)
+{
+    if (!station || (station->route_count > CMD_MAX_ROUTES))
+    {
+        return false;
+    }
+    for (uint8_t i = 0U; i < station->route_count; i++)
+    {
+        if (station->routes[i].route_id == ROUTE_ID_INVALID)
+        {
+            return false;
+        }
+        for (uint8_t j = 0U; j < i; j++)
+        {
+            if (station->routes[j].route_id == station->routes[i].route_id)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool config_store_vehicle_config_valid(const Route_Node_t *route)
+{
+    if (!route || !route->isValid || (route->id == ROUTE_ID_INVALID))
+    {
+        return false;
+    }
+    return config_store_station_list_valid(&route->stations[STATION_DIR_FORWARD]) &&
+           config_store_station_list_valid(&route->stations[STATION_DIR_REVERSE]);
+}
+
+static bool config_store_commit_baseinfo(Config_Role_t role,
+                                         uint16_t node_id,
+                                         uint32_t *out_version)
+{
+    ConfigBaseinfo_t next_base = s_store.baseinfo;
+    uint32_t next_version = s_store.baseinfo.config_version + 1U;
+    if (next_version == 0U)
+    {
+        next_version = 1U;
+    }
+
+    next_base.magic = CONFIG_NVS_MAGIC;
+    next_base.format_version = CONFIG_NVS_FORMAT_VERSION;
+    next_base.role = role;
+    next_base.node_id = node_id;
+    next_base.config_version = next_version;
+
+    if (app_nvs_set_blob("config", &next_base, sizeof(next_base)) != ESP_OK)
+    {
+        return false;
+    }
+    s_store.baseinfo = next_base;
+    if (out_version)
+    {
+        *out_version = next_version;
+    }
+    return true;
+}
+
+bool ConfigStore_UpdateStation(const Config_Station_t *station,
+                               uint16_t node_id,
+                               uint32_t *out_version)
+{
+    if (!config_store_station_config_valid(station) || !config_store_lock())
+    {
+        return false;
+    }
+    if (!s_inited)
+    {
+        config_store_unlock();
+        return false;
+    }
+
+    if (app_nvs_set_blob("station", station, sizeof(*station)) != ESP_OK)
+    {
+        config_store_unlock();
+        return false;
+    }
+    if (!config_store_commit_baseinfo(CONFIG_ROLE_STATION, node_id,
+                                      out_version))
+    {
+        config_store_unlock();
+        return false;
+    }
+
+    memset(&s_store.local, 0, sizeof(s_store.local));
+    memcpy(&s_store.local.station, station, sizeof(*station));
+    s_inited = true;
+    config_store_unlock();
+    return true;
+}
+
+bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
+                               uint16_t node_id,
+                               uint32_t *out_version)
+{
+    if (!config_store_vehicle_config_valid(route) || !config_store_lock())
+    {
+        return false;
+    }
+    if (!s_inited)
+    {
+        config_store_unlock();
+        return false;
+    }
+
+    if (app_nvs_set_blob("vehicle", route, sizeof(*route)) != ESP_OK)
+    {
+        config_store_unlock();
+        return false;
+    }
+    if (!config_store_commit_baseinfo(CONFIG_ROLE_VEHICLE, node_id,
+                                      out_version))
+    {
+        config_store_unlock();
+        return false;
+    }
+
+    memset(&s_store.local, 0, sizeof(s_store.local));
+    memcpy(&s_store.local.vehicle, route, sizeof(*route));
+    s_inited = true;
+    config_store_unlock();
     return true;
 }
