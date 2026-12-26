@@ -1,4 +1,5 @@
 #include "config_store.h"
+#include "app_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
@@ -12,6 +13,7 @@
 
 /* ConfigStore 保存本端运行态；Command_CfgData_t 只在对外转换时临时生成 */
 static ConfigStore_t s_store;
+static Config_Ap_t s_vehicle_ap;
 static bool s_inited = false;
 static SemaphoreHandle_t s_lock = NULL;
 
@@ -53,6 +55,46 @@ static bool config_store_baseinfo_valid(const ConfigBaseinfo_t *baseinfo)
     if ((baseinfo->role != CONFIG_ROLE_UNKNOWN) &&
         (baseinfo->role != CONFIG_ROLE_STATION) &&
         (baseinfo->role != CONFIG_ROLE_VEHICLE))
+    {
+        return false;
+    }
+    return true;
+}
+
+static bool config_store_station_config_valid(const Config_Station_t *station);
+
+static void config_store_ap_default(Config_Ap_t *ap, bool vehicle)
+{
+    memset(ap, 0, sizeof(*ap));
+    const char *ssid = vehicle ? APP_WIFI_VEHICLE_AP_SSID
+                               : APP_WIFI_AP_SSID;
+    const char *password = vehicle ? APP_WIFI_VEHICLE_AP_PASSWORD
+                                   : APP_WIFI_AP_PASSWORD;
+    const uint8_t channel = vehicle ? (uint8_t)APP_WIFI_VEHICLE_AP_CHANNEL
+                                    : (uint8_t)APP_WIFI_AP_CHANNEL;
+    strncpy(ap->ssid, ssid, sizeof(ap->ssid) - 1U);
+    strncpy(ap->password, password, sizeof(ap->password) - 1U);
+    ap->channel = channel;
+}
+
+static bool config_store_ap_valid(const Config_Ap_t *ap)
+{
+    if (!ap)
+    {
+        return false;
+    }
+    if ((ap->ssid[0] == '\0') ||
+        (memchr(ap->ssid, '\0', sizeof(ap->ssid)) == NULL) ||
+        (memchr(ap->password, '\0', sizeof(ap->password)) == NULL))
+    {
+        return false;
+    }
+    if ((ap->channel < 1U) || (ap->channel > 13U))
+    {
+        return false;
+    }
+    const size_t password_len = strlen(ap->password);
+    if ((password_len > 0U) && (password_len < 8U))
     {
         return false;
     }
@@ -138,6 +180,7 @@ void test_nvs_role(void)
 
 #if APP_NVS_TEST_STATION_ROLE
     s_store.baseinfo.role = CONFIG_ROLE_STATION;
+    config_store_ap_default(&s_store.local.station.ap, false);
     s_store.local.station.route_count = 2U;
     config_store_set_station_route(&s_store.local.station.routes[0], 1U, "local1");
     config_store_set_station_route(&s_store.local.station.routes[1], 2U, "local2");
@@ -175,6 +218,13 @@ void test_nvs_role(void)
         ESP_LOGE("config_store", "test_nvs_role: failed to write vehicle blob");
         return;
     }
+    config_store_ap_default(&s_vehicle_ap, true);
+    if (app_nvs_set_blob("vehicle_ap", &s_vehicle_ap,
+                         sizeof(Config_Ap_t)) != ESP_OK)
+    {
+        ESP_LOGE("config_store", "test_nvs_role: failed to write vehicle_ap blob");
+        return;
+    }
 #else
     ESP_LOGW("config_store", "test_nvs_role: no test role enabled");
     return;
@@ -197,6 +247,7 @@ void ConfigStore_Init(void)
 {
     s_inited = false;
     memset(&s_store, 0, sizeof(s_store));
+    config_store_ap_default(&s_vehicle_ap, true);
 
     if (s_lock == NULL)
     {
@@ -268,7 +319,7 @@ void ConfigStore_Init(void)
         err = app_nvs_get_blob("station", &s_store.local.station, &expected_size);
         if ((err != ESP_OK) ||
             (expected_size != sizeof(Config_Station_t)) ||
-            (s_store.local.station.route_count > CMD_MAX_ROUTES))
+            !config_store_station_config_valid(&s_store.local.station))
         {
             ESP_LOGE("config_store", "Invalid station config in NVS (err=%s size=%u count=%u)",
                      esp_err_to_name(err), (unsigned)expected_size,
@@ -301,6 +352,21 @@ void ConfigStore_Init(void)
                      (unsigned)forward->count, (unsigned)reverse->count);
             memset(&s_store.local.vehicle, 0, sizeof(s_store.local.vehicle));
             return;
+        }
+
+        /* vehicle_ap 是后加的可选 key：缺失/损坏时回退默认车辆 AP */
+        Config_Ap_t vehicle_ap;
+        expected_size = sizeof(vehicle_ap);
+        err = app_nvs_get_blob("vehicle_ap", &vehicle_ap, &expected_size);
+        if ((err == ESP_OK) && (expected_size == sizeof(vehicle_ap)) &&
+            config_store_ap_valid(&vehicle_ap))
+        {
+            s_vehicle_ap = vehicle_ap;
+        }
+        else
+        {
+            ESP_LOGW("config_store", "No valid vehicle_ap in NVS (err=%s size=%u), using default",
+                     esp_err_to_name(err), (unsigned)expected_size);
         }
     }
 
@@ -370,6 +436,35 @@ uint16_t ConfigStore_GetNodeId(void)
     return node_id;
 }
 
+uint32_t ConfigStore_GetConfigVersion(void)
+{
+    if (!config_store_lock())
+    {
+        return 0U;
+    }
+    const uint32_t version = s_inited ? s_store.baseinfo.config_version : 0U;
+    config_store_unlock();
+    return version;
+}
+
+bool ConfigStore_GetVehicleRouteId(Route_ID_t *out)
+{
+    if (!out || !config_store_lock())
+    {
+        return false;
+    }
+    if (!s_inited || (s_store.baseinfo.role != CONFIG_ROLE_VEHICLE) ||
+        !s_store.local.vehicle.isValid ||
+        (s_store.local.vehicle.id == ROUTE_ID_INVALID))
+    {
+        config_store_unlock();
+        return false;
+    }
+    *out = s_store.local.vehicle.id;
+    config_store_unlock();
+    return true;
+}
+
 bool ConfigStore_GetStationConfig(Config_Station_t *out)
 {
     if (!out || !config_store_lock())
@@ -398,6 +493,22 @@ bool ConfigStore_GetVehicleConfig(Route_Node_t *out)
         return false;
     }
     memcpy(out, &s_store.local.vehicle, sizeof(*out));
+    config_store_unlock();
+    return true;
+}
+
+bool ConfigStore_GetVehicleAp(Config_Ap_t *out)
+{
+    if (!out || !config_store_lock())
+    {
+        return false;
+    }
+    if (!s_inited || (s_store.baseinfo.role != CONFIG_ROLE_VEHICLE))
+    {
+        config_store_unlock();
+        return false;
+    }
+    *out = s_vehicle_ap;
     config_store_unlock();
     return true;
 }
@@ -476,6 +587,12 @@ static bool config_store_station_config_valid(const Config_Station_t *station)
     {
         return false;
     }
+
+    if (!config_store_ap_valid(&station->ap))
+    {
+        return false;
+    }
+
     for (uint8_t i = 0U; i < station->route_count; i++)
     {
         if (station->routes[i].route_id == ROUTE_ID_INVALID)
@@ -566,10 +683,12 @@ bool ConfigStore_UpdateStation(const Config_Station_t *station,
 }
 
 bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
+                               const Config_Ap_t *ap,
                                uint16_t node_id,
                                uint32_t *out_version)
 {
-    if (!config_store_vehicle_config_valid(route) || !config_store_lock())
+    if (!config_store_vehicle_config_valid(route) ||
+        !config_store_ap_valid(ap) || !config_store_lock())
     {
         return false;
     }
@@ -579,6 +698,11 @@ bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
         return false;
     }
 
+    if (app_nvs_set_blob("vehicle_ap", ap, sizeof(*ap)) != ESP_OK)
+    {
+        config_store_unlock();
+        return false;
+    }
     if (app_nvs_set_blob("vehicle", route, sizeof(*route)) != ESP_OK)
     {
         config_store_unlock();
@@ -593,6 +717,7 @@ bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
 
     memset(&s_store.local, 0, sizeof(s_store.local));
     memcpy(&s_store.local.vehicle, route, sizeof(*route));
+    s_vehicle_ap = *ap;
     s_inited = true;
     config_store_unlock();
     return true;

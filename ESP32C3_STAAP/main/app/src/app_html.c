@@ -677,6 +677,10 @@ select { min-width: 120px; }
 .mini.danger { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
 .route-basic { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
 .route-basic input.name { flex: 1; min-width: 180px; }
+.ap-settings { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+.ap-settings input { min-width: 120px; }
+.ap-settings #stationApSsid, .ap-settings #vehicleApSsid { flex: 1; min-width: 150px; }
+.ap-settings #stationApPassword, .ap-settings #vehicleApPassword { flex: 1; min-width: 150px; }
 .dir-grid { display: grid; gap: 11px; }
 .msg {
   margin-top: 11px;
@@ -706,6 +710,43 @@ select { min-width: 120px; }
   .station-edit-row { grid-template-columns: 70px minmax(100px, 1fr); }
   .station-edit-row .in-ap, .station-edit-row .in-pwd, .station-edit-row .in-ip { grid-column: 1 / -1; }
 }
+.restart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(241, 245, 249, 0.86);
+  backdrop-filter: blur(4px);
+}
+.restart-card {
+  width: min(380px, 100%);
+  padding: 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.restart-title { font-size: 17px; font-weight: 700; color: #0f172a; }
+.restart-count {
+  margin: 12px 0 2px;
+  font-size: 50px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.restart-sub {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.restart-card .btn { margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -732,6 +773,7 @@ select { min-width: 120px; }
       <div class="card"><div class="label">AP 名称</div><div class="value" id="dbgApSsid">--</div></div>
       <div class="card"><div class="label">AP 地址</div><div class="value" id="dbgApIp">--</div></div>
       <div class="card"><div class="label">WiFi 信道</div><div class="value" id="dbgApChannel">--</div></div>
+      <div class="card"><div class="label">mDNS 地址</div><div class="value" id="dbgMdnsUrl">--</div></div>
     </div>
   </section>
 
@@ -760,7 +802,7 @@ select { min-width: 120px; }
   <section class="panel">
     <div class="panel-head">
       <h2>图形化配置</h2>
-      <p class="hint">保存会覆盖角色配置并自动递增 config_version</p>
+      <p class="hint">保存会覆盖角色配置、自动递增 config_version，并在 3 秒后自动重启</p>
     </div>
 
     <div class="editor-toolbar">
@@ -773,10 +815,25 @@ select { min-width: 120px; }
       <input id="nodeIdInput" inputmode="numeric" style="width:90px" placeholder="node_id">
       <button class="btn" id="loadCfgBtn" type="button">读取配置</button>
       <button class="btn primary" id="saveCfgBtn" type="button">保存到 NVS</button>
-      <span class="hint">保存后 STM32 需要重新握手或重新请求 CFG_DATA 才会收到新版本</span>
+      <span class="hint">保存后设备会自动重启，STM32 重新握手后会收到新版本</span>
     </div>
 
     <div class="editor-section" id="stationEditor">
+      <div class="editor-head">
+        <h3>站点 AP 配置</h3>
+        <span class="hint">保存重启后生效，车辆按此 AP 信息连接本站点</span>
+      </div>
+      <div class="editor-body">
+        <div class="ap-settings">
+          <span class="field-label">AP 名称</span>
+          <input id="stationApSsid" placeholder="AP 名称">
+          <span class="field-label">AP 密码</span>
+          <input id="stationApPassword" placeholder="8 位以上，留空为开放网络">
+          <span class="field-label">信道</span>
+          <input id="stationApChannel" inputmode="numeric" style="width:72px" placeholder="1~13">
+        </div>
+      </div>
+
       <div class="editor-head">
         <h3>站点路线摘要（经过本站的路线）</h3>
         <button class="btn small blue" id="addRouteBtn" type="button">+ 添加路线</button>
@@ -795,6 +852,22 @@ select { min-width: 120px; }
           <input id="vehicleRouteId" inputmode="numeric" style="width:90px" placeholder="route_id">
           <span class="field-label">路线名称</span>
           <input id="vehicleRouteName" class="name" placeholder="线路名称">
+        </div>
+        <div class="editor-section" style="margin-top:0">
+          <div class="editor-head">
+            <h3>车辆本地 AP 配置（APSTA）</h3>
+            <span class="hint">独立网段 192.168.5.1，用于本地调试页面</span>
+          </div>
+          <div class="editor-body">
+            <div class="ap-settings">
+              <span class="field-label">AP 名称</span>
+              <input id="vehicleApSsid" placeholder="AP 名称">
+              <span class="field-label">AP 密码</span>
+              <input id="vehicleApPassword" placeholder="8 位以上，留空为开放网络">
+              <span class="field-label">信道</span>
+              <input id="vehicleApChannel" inputmode="numeric" style="width:72px" placeholder="1~13">
+            </div>
+          </div>
         </div>
         <div class="dir-grid">
           <div class="editor-section" style="margin-top:0">
@@ -819,6 +892,15 @@ select { min-width: 120px; }
   </section>
 </main>
 
+<div class="restart-overlay" id="restartOverlay" hidden>
+  <div class="restart-card">
+    <div class="restart-title" id="restartTitle">配置已保存</div>
+    <div class="restart-count" id="restartCount">3</div>
+    <div class="restart-sub" id="restartSub">秒后自动重启</div>
+    <button class="btn primary" id="restartReloadBtn" type="button" hidden>重新加载页面</button>
+  </div>
+</div>
+
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -826,6 +908,8 @@ select { min-width: 120px; }
   var state = {
     role: "station",
     nodeId: "1",
+    ap: { ssid: "AP-test", password: "PWD-test", channel: "1" },
+    vehicleAp: { ssid: "Vehicle-AP", password: "PWD-test", channel: "1" },
     routes: [],
     route: { route_id: "1", name: "", forward: [], reverse: [] }
   };
@@ -900,6 +984,7 @@ select { min-width: 120px; }
     $("dbgApSsid").textContent = d.ap_ssid || "--";
     $("dbgApIp").textContent = d.ap_ip || "--";
     $("dbgApChannel").textContent = (d.ap_channel === undefined || d.ap_channel === null) ? "--" : String(d.ap_channel);
+    $("dbgMdnsUrl").textContent = d.mdns_url || "--";
 
     $("flashTotal").textContent = fmtBytes(d.flash_total);
     $("flashTotalBytes").textContent = String(d.flash_total || 0) + " 字节";
@@ -1053,8 +1138,14 @@ select { min-width: 120px; }
     $("vehicleEditor").hidden = (state.role !== "vehicle");
 
     if (state.role === "station") {
+      $("stationApSsid").value = state.ap.ssid;
+      $("stationApPassword").value = state.ap.password;
+      $("stationApChannel").value = state.ap.channel;
       renderStationRoutes();
     } else {
+      $("vehicleApSsid").value = state.vehicleAp.ssid;
+      $("vehicleApPassword").value = state.vehicleAp.password;
+      $("vehicleApChannel").value = state.vehicleAp.channel;
       $("vehicleRouteId").value = state.route.route_id;
       $("vehicleRouteName").value = state.route.name;
       renderVehicleStations("forward");
@@ -1089,6 +1180,12 @@ select { min-width: 120px; }
     if (d.role === "vehicle") {
       state.role = "vehicle";
       var r = d.route || {};
+      var vehicleAp = d.ap || {};
+      state.vehicleAp = {
+        ssid: vehicleAp.ssid || "Vehicle-AP",
+        password: vehicleAp.password || "PWD-test",
+        channel: (vehicleAp.channel === undefined || vehicleAp.channel === null) ? "1" : String(vehicleAp.channel)
+      };
       state.route = {
         route_id: (r.route_id === undefined || r.route_id === null) ? "1" : String(r.route_id),
         name: r.name || "",
@@ -1097,6 +1194,12 @@ select { min-width: 120px; }
       };
     } else if (d.role === "station") {
       state.role = "station";
+      var ap = d.ap || {};
+      state.ap = {
+        ssid: ap.ssid || "",
+        password: ap.password || "",
+        channel: (ap.channel === undefined || ap.channel === null) ? "1" : String(ap.channel)
+      };
       state.routes = Array.isArray(d.routes) ? d.routes.map(function (r) {
         return {
           route_id: r.route_id === undefined || r.route_id === null ? "" : String(r.route_id),
@@ -1105,12 +1208,34 @@ select { min-width: 120px; }
       }) : [];
     } else {
       state.role = "station";
+      var apDefault = d.ap || {};
+      state.ap = {
+        ssid: apDefault.ssid || "AP-test",
+        password: apDefault.password || "PWD-test",
+        channel: (apDefault.channel === undefined || apDefault.channel === null) ? "1" : String(apDefault.channel)
+      };
       state.routes = [];
       state.route = { route_id: "1", name: "", forward: [], reverse: [] };
     }
 
     renderForms();
     setMsg($("resultMsg"), "配置已读取。", "ok");
+  }
+
+  function buildApObject(ap, label) {
+    var ssid = String(ap.ssid || "");
+    if (!ssid) {
+      throw new Error(label + " AP 名称不能为空");
+    }
+    var password = String(ap.password || "");
+    if (password.length > 0 && password.length < 8) {
+      throw new Error(label + " AP 密码至少 8 位，或留空使用开放网络");
+    }
+    var channel = parseU16(ap.channel, label + " AP 信道", true);
+    if (channel < 1 || channel > 13) {
+      throw new Error(label + " AP 信道范围必须是 1~13");
+    }
+    return { ssid: ssid, password: password, channel: channel };
   }
 
   function buildStationPayload() {
@@ -1124,7 +1249,12 @@ select { min-width: 120px; }
         name: String(r.name || "")
       };
     });
-    return { role: "station", node_id: nodeId, routes: routes };
+    return {
+      role: "station",
+      node_id: nodeId,
+      ap: buildApObject(state.ap, "站点"),
+      routes: routes
+    };
   }
 
   function buildVehiclePayload() {
@@ -1147,6 +1277,7 @@ select { min-width: 120px; }
     return {
       role: "vehicle",
       node_id: nodeId,
+      ap: buildApObject(state.vehicleAp, "车辆"),
       route: {
         route_id: parseU16(state.route.route_id, "route_id", false),
         name: String(state.route.name || ""),
@@ -1181,6 +1312,10 @@ select { min-width: 120px; }
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
+      if (result.restart_in_ms !== undefined && result.restart_in_ms !== null) {
+        startRestartCountdown(result.restart_in_ms, result);
+        return;
+      }
       await loadInfo();
       await loadConfig();
       setMsg($("resultMsg"),
@@ -1191,12 +1326,93 @@ select { min-width: 120px; }
     }
   }
 
+  var restartTimer = null;
+  var reconnectTimer = null;
+
+  function waitForDeviceReload() {
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(async function () {
+      try {
+        var res = await fetch("/status", { cache: "no-store" });
+        if (res.ok) {
+          window.location.reload();
+          return;
+        }
+      } catch (e) {
+        /* 设备重启期间连接失败，继续等待 */
+      }
+      waitForDeviceReload();
+    }, 1200);
+  }
+
+  function startRestartCountdown(delayMs, result) {
+    var totalSec = Math.max(1, Math.ceil(Number(delayMs || 3000) / 1000));
+    var left = totalSec;
+    if (restartTimer) clearInterval(restartTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    $("restartOverlay").hidden = false;
+    $("restartReloadBtn").hidden = true;
+    $("saveCfgBtn").disabled = true;
+    $("loadCfgBtn").disabled = true;
+    $("restartTitle").textContent = "配置已保存";
+    $("restartCount").hidden = false;
+    $("restartCount").textContent = String(left);
+    $("restartSub").textContent =
+      "秒后自动重启\n" +
+      "role=" + result.role + "，node_id=" + result.node_id +
+      "，config_version=" + result.config_version;
+    setMsg($("resultMsg"),
+      "保存成功，设备将在 " + left + " 秒后自动重启。", "ok");
+
+    restartTimer = setInterval(function () {
+      left--;
+      if (left > 0) {
+        $("restartCount").textContent = String(left);
+        setMsg($("resultMsg"),
+          "保存成功，设备将在 " + left + " 秒后自动重启。", "ok");
+        return;
+      }
+      clearInterval(restartTimer);
+      restartTimer = null;
+      $("restartCount").hidden = true;
+      $("restartTitle").textContent = "设备正在重启";
+      $("restartSub").textContent =
+        "请稍候，设备恢复后页面会自动重新加载。\n" +
+        "如果修改了 AP 名称或密码，请重新连接新的 AP。";
+      $("restartReloadBtn").hidden = false;
+      setMsg($("resultMsg"), "设备正在重启，等待重新连接...", "");
+      waitForDeviceReload();
+    }, 1000);
+  }
+
+  $("restartReloadBtn").addEventListener("click", function () {
+    window.location.reload();
+  });
+
   $("roleSelect").addEventListener("change", function () {
     state.role = $("roleSelect").value;
     renderForms();
   });
   $("nodeIdInput").addEventListener("input", function () {
     state.nodeId = $("nodeIdInput").value;
+  });
+  $("stationApSsid").addEventListener("input", function () {
+    state.ap.ssid = $("stationApSsid").value;
+  });
+  $("stationApPassword").addEventListener("input", function () {
+    state.ap.password = $("stationApPassword").value;
+  });
+  $("stationApChannel").addEventListener("input", function () {
+    state.ap.channel = $("stationApChannel").value;
+  });
+  $("vehicleApSsid").addEventListener("input", function () {
+    state.vehicleAp.ssid = $("vehicleApSsid").value;
+  });
+  $("vehicleApPassword").addEventListener("input", function () {
+    state.vehicleAp.password = $("vehicleApPassword").value;
+  });
+  $("vehicleApChannel").addEventListener("input", function () {
+    state.vehicleAp.channel = $("vehicleApChannel").value;
   });
   $("vehicleRouteId").addEventListener("input", function () {
     state.route.route_id = $("vehicleRouteId").value;

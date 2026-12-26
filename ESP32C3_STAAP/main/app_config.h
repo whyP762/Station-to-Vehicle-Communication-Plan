@@ -33,14 +33,28 @@
 /* 应用参数 */
 #define LED_BLINK_INTERVAL_MS      500U
 
-/* SoftAP 测试参数（后续改为从 ConfigStore/NVS 读取） */
+/* SoftAP 默认参数（站点/车辆配置尚未写入 NVS 时使用；正式配置从 ConfigStore 读取） */
 #define APP_WIFI_AP_SSID              "AP-test"
 #define APP_WIFI_AP_PASSWORD          "PWD-test"
 #define APP_WIFI_AP_CHANNEL           1U
 #define APP_WIFI_AP_MAX_CONNECTION    8U
 
+/* 车辆本地 AP 默认参数：与站点 AP 使用独立网段 192.168.5.1/24 */
+#define APP_WIFI_VEHICLE_AP_SSID      "Vehicle-AP"
+#define APP_WIFI_VEHICLE_AP_PASSWORD  "PWD-test"
+#define APP_WIFI_VEHICLE_AP_CHANNEL   1U
+
+/* UDP 连接层参数：站点在自身 AP 子网内广播人数 */
+#define APP_UDP_PORT                   8888U
+#define APP_UDP_BROADCAST_ADDR         "192.168.4.255"
+#define APP_UDP_BROADCAST_INTERVAL_MS  1000U
+#define APP_UDP_PROTO_VER              1U
+
 /* 调试配置接口访问令牌：Header: Authorization: Bearer <token> */
 #define APP_DEBUG_TOKEN               "debug-123456"
+
+/* /debug 保存成功后延迟多久自动复位（给 HTTP 响应留发送时间） */
+#define APP_HTTP_RESTART_DELAY_MS     3000U
 
 
 /* 命令参数*/

@@ -18,7 +18,8 @@
 #endif
 
 #define CONFIG_NVS_MAGIC          0x4253U
-#define CONFIG_NVS_FORMAT_VERSION 2U
+/* v3：Config_Station_t 增加站点自身 AP 配置（SSID/密码/信道） */
+#define CONFIG_NVS_FORMAT_VERSION 3U
 
 typedef enum
 {
@@ -42,8 +43,17 @@ typedef struct ConfigBaseinfo
     uint32_t      config_version;
 } ConfigBaseinfo_t;
 
+/* 本端自己的 SoftAP 配置（站点/车辆各一份） */
+typedef struct Config_Ap
+{
+    char ssid[STATION_AP_NAME_MAX_LEN];
+    char password[STATION_AP_PASSWORD_MAX_LEN];
+    uint8_t channel;
+} Config_Ap_t;
+
 typedef struct Config_Station
 {
+    Config_Ap_t ap;
     uint8_t route_count;
     Command_CfgRoute_t routes[CMD_MAX_ROUTES];
 } Config_Station_t;
@@ -76,8 +86,12 @@ bool ConfigStore_HasStationRoute(Route_ID_t route_id);
 
 /* 调试/只读导出接口（内部加锁拷贝） */
 uint16_t ConfigStore_GetNodeId(void);
+uint32_t ConfigStore_GetConfigVersion(void);
+/* 车辆端只取 route_id，避免把整条 Route_Node_t 拷到小栈上 */
+bool ConfigStore_GetVehicleRouteId(Route_ID_t *out);
 bool ConfigStore_GetStationConfig(Config_Station_t *out);
 bool ConfigStore_GetVehicleConfig(Route_Node_t *out);
+bool ConfigStore_GetVehicleAp(Config_Ap_t *out);
 
 /*
  * 调试/配置入口：校验并整体写入站点或车辆 NVS 配置。
@@ -89,6 +103,7 @@ bool ConfigStore_UpdateStation(const Config_Station_t *station,
                                uint16_t node_id,
                                uint32_t *out_version);
 bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
+                               const Config_Ap_t *ap,
                                uint16_t node_id,
                                uint32_t *out_version);
 

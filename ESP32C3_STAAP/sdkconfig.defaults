@@ -2,3 +2,11 @@
 CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# 不需要 mDNS 控制台命令和主动浏览功能，减小固件体积
+# CONFIG_MDNS_ENABLE_CONSOLE_CLI is not set
+# CONFIG_MDNS_ENABLE_BROWSE is not set
+
+# mDNS 只在自身的 SoftAP 网络内提供固定名字（station.local / vehicle.local）
+# 不在 STA 接口应答，避免多辆车同时连到站点 AP 时 vehicle.local 冲突
+# CONFIG_MDNS_PREDEF_NETIF_STA is not set
