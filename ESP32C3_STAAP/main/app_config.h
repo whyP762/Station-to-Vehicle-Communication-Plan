@@ -33,6 +33,15 @@
 /* 应用参数 */
 #define LED_BLINK_INTERVAL_MS      500U
 
+/* SoftAP 测试参数（后续改为从 ConfigStore/NVS 读取） */
+#define APP_WIFI_AP_SSID              "AP-test"
+#define APP_WIFI_AP_PASSWORD          "PWD-test"
+#define APP_WIFI_AP_CHANNEL           1U
+#define APP_WIFI_AP_MAX_CONNECTION    8U
+
+/* 调试配置接口访问令牌：Header: Authorization: Bearer <token> */
+#define APP_DEBUG_TOKEN               "debug-123456"
+
 
 /* 命令参数*/
 #define CMD_HEARTBEAT_INTERVAL_MS 1000U

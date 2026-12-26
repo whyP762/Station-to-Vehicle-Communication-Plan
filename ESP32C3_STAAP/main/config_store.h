@@ -74,6 +74,24 @@ Config_Role_t ConfigStore_GetRole(void);
 /* 站点端判断某个 route_id 是否属于本站点配置 */
 bool ConfigStore_HasStationRoute(Route_ID_t route_id);
 
+/* 调试/只读导出接口（内部加锁拷贝） */
+uint16_t ConfigStore_GetNodeId(void);
+bool ConfigStore_GetStationConfig(Config_Station_t *out);
+bool ConfigStore_GetVehicleConfig(Route_Node_t *out);
+
+/*
+ * 调试/配置入口：校验并整体写入站点或车辆 NVS 配置。
+ * - 成功后 config_version 自动 +1（从 1 开始，避开 0）
+ * - out_version 可选，返回新的配置版本
+ * - 内部加锁，避免与主循环读取并发
+ */
+bool ConfigStore_UpdateStation(const Config_Station_t *station,
+                               uint16_t node_id,
+                               uint32_t *out_version);
+bool ConfigStore_UpdateVehicle(const Route_Node_t *route,
+                               uint16_t node_id,
+                               uint32_t *out_version);
+
 /* 测试用：按当前测试开关往 NVS 写入站点/车辆测试配置 */
 void test_nvs_role(void);
 
